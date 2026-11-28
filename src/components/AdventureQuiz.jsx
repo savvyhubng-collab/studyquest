@@ -9,7 +9,13 @@ export default function AdventureQuiz({ current, total, timer, answered = {}, on
   const xp = stats?.total_xp || 0
   const level = levelFor(xp)
   const progress = total > 1 ? current / (total - 1) : 0
-  const travelerStyle = { left: `${6 + progress * 64}%`, top: `${39 - progress * 23}%`, width: `${108 - progress * 34}px` }
+  const platforms = [[11, 49], [17, 45], [24, 41], [32, 37.5], [41, 34], [50, 31], [59, 28.5], [67, 26], [73, 23]]
+  const routePos = progress * (platforms.length - 1)
+  const step = Math.min(Math.floor(routePos), platforms.length - 2)
+  const mix = routePos - step
+  const left = platforms[step][0] + (platforms[step + 1][0] - platforms[step][0]) * mix
+  const top = platforms[step][1] + (platforms[step + 1][1] - platforms[step][1]) * mix
+  const travelerStyle = { left: `${left}%`, top: `${top}%`, width: `${112 - progress * 40}px` }
   return (
     <div className="adventure-quiz" style={{ '--quest-bg': `url(${questBg})` }}>
       <header className="quest-hud">
@@ -22,7 +28,7 @@ export default function AdventureQuiz({ current, total, timer, answered = {}, on
         </div>
       </header>
 
-      <div className="quest-traveler" style={travelerStyle} aria-hidden="true"><img src={questStudent} alt="" /></div>
+      <div className="quest-traveler" style={travelerStyle} aria-hidden="true"><img key={current} className="quest-jumper" src={questStudent} alt="" /></div>
 
       <div className="quest-journey" aria-label={`Question ${current + 1} of ${total}`}>
         <div className="quest-route">
