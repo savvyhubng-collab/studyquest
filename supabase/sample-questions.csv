@@ -1,0 +1,4 @@
+subject,class_level,term,topic,question,option_a,option_b,option_c,option_d,correct,explanation,status
+Mathematics,SS1,1,Quadratic equations,"Solve x^2 - 5x + 6 = 0","x = 2 or 3","x = -2 or -3","x = 1 or 6","x = 5 or 1",A,"Factorise: (x - 2)(x - 3) = 0.",pending
+Mathematics,SS1,1,Quadratic equations,"What is the sum of the roots of x^2 - 7x + 10 = 0?",5,7,10,-7,B,"Sum of roots = -b/a = 7.",pending
+English Language,JSS2,1,Parts of speech,"Which word is a noun in: The boy ran quickly?",ran,quickly,boy,The,C,"A noun names a person, place or thing.",draft

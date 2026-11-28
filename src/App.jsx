@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Gamepad2, Home, Medal, Play, Settings as Cog } from 'lucide-react'
+import { useAuth } from './auth'
+import Auth from './pages/Auth'
+import Dashboard from './pages/Dashboard'
+import Practice from './pages/Practice'
+import Quiz from './pages/Quiz'
+import Mock from './pages/Mock'
+import Leaderboard from './pages/Leaderboard'
+import Badges from './pages/Badges'
+import Settings from './pages/Settings'
+import Activity from './pages/Activity'
+import PlayNow from './pages/PlayNow'
+import Admin from './pages/Admin'
+
+function useOnline() {
+  const [on, setOn] = useState(navigator.onLine)
+  useEffect(() => {
+    const a = () => setOn(true), b = () => setOn(false)
+    window.addEventListener('online', a); window.addEventListener('offline', b)
+    return () => { window.removeEventListener('online', a); window.removeEventListener('offline', b) }
+  }, [])
+  return on
+}
+
+const item = ({ isActive }) => 'nav-item ' + (isActive ? 'on' : '')
+
+function BottomNav() {
+  return (
+    <nav className="bottom-nav" aria-label="Main">
+      <NavLink to="/" end className={item}><Home size={22} />Home</NavLink>
+      <NavLink to="/practice" className={item}><Gamepad2 size={22} />Practice</NavLink>
+      <Link to="/play" className="play-btn" aria-label="Continue your quest"><Play size={28} fill="#fff" /></Link>
+      <NavLink to="/badges" className={item}><Medal size={22} />Badges</NavLink>
+      <NavLink to="/settings" className={item}><Cog size={22} />Settings</NavLink>
+    </nav>
+  )
+}
+
+export default function App() {
+  const { session, synced, dismissSynced } = useAuth()
+  const online = useOnline()
+  const { pathname } = useLocation()
+  if (session === undefined) return <div className="page">Loading…</div>
+  if (!session) return <div className="page"><Auth /></div>
+
+  const focus = /^\/(quiz|mock)\//.test(pathname)
+  const wide = pathname.startsWith('/admin')
+  return (
+    <div className={'shell ' + (wide ? 'wide ' : '') + (focus ? 'focus' : '')}>
+      {!online && (
+        <div className="card mb-3" role="status" style={{ background: 'var(--color-hi)' }}>
+          You're offline. Saved topics still work, and quizzes are scored when you reconnect.
+        </div>
+      )}
+      {synced.length > 0 && (
+        <div className="card mb-3 flex items-center justify-between gap-2" role="status">
+          <span>Offline quizzes scored: {synced.reduce((n, r) => n + r.score, 0)} correct, +{synced.reduce((n, r) => n + r.xp + (r.badge_xp || 0), 0)} XP.</span>
+          <button className="tab" onClick={dismissSynced}>OK</button>
+        </div>
+      )}
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/practice" element={<Practice />} />
+        <Route path="/quiz/:id" element={<Quiz />} />
+        <Route path="/mock/:subject/:level" element={<Mock />} />
+        <Route path="/leaderboard" element={<Leaderboard />} />
+        <Route path="/badges" element={<Badges />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/activity" element={<Activity />} />
+        <Route path="/play" element={<PlayNow />} />
+        <Route path="/admin" element={<Admin />} />
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+      {!focus && <BottomNav />}
+    </div>
+  )
+}
