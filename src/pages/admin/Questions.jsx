@@ -9,7 +9,7 @@ const ids = ['a', 'b', 'c', 'd']
 const blank = { topic_id: '', body: '', opts: ['', '', '', ''], correct: 'a', explanation: '', image_url: '', image_alt: '' }
 const STATUS = { draft: 'Draft', pending: 'In review', published: 'Published' }
 
-export default function Questions({ onChange }) {
+export default function Questions({ onChange, search = '' }) {
   const { session, profile } = useAuth()
   const uid = session.user.id
   const isAdmin = profile.role === 'admin'
@@ -23,18 +23,20 @@ export default function Questions({ onChange }) {
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   const load = () => {
     let r = supabase.from('questions').select('id,body,status,review_note,created_by,topics(title,class_level)')
       .order('created_at', { ascending: false }).limit(50)
     if (mine) r = r.eq('created_by', uid)
     if (filter !== 'all') r = r.eq('status', filter)
+    if (search.trim()) r = r.ilike('body', `%${search.trim()}%`)
     r.then(({ data }) => setList(data || []))
   }
   useEffect(() => {
     supabase.from('topics').select('id,title,class_level,subjects(name)').order('title').then(({ data }) => setTopics(data || []))
   }, [])
-  useEffect(load, [mine, filter])
+  useEffect(load, [mine, filter, search])
 
   async function edit(x) {
     const [{ data: full }, { data: ans }] = await Promise.all([
@@ -59,32 +61,35 @@ export default function Questions({ onChange }) {
 
   // after: 'draft' | 'submit' | 'publish' (publish is admin only)
   async function save(after) {
+    if (saving) return
     setErr(''); setMsg('')
     if (!q.topic_id || !q.body.trim() || q.opts.some((o) => !o.trim())) return setErr('Fill in the topic, question and all four options.')
     if (q.image_url && !q.image_alt.trim()) return setErr('Describe the picture so students using screen readers can follow.')
+    setSaving(true)
     const options = ids.map((id, n) => ({ id, text: q.opts[n].trim() }))
     const pic = { image_url: q.image_url || null, image_alt: q.image_alt.trim() || null }
     let id = editing
     if (id) {
       const { error } = await supabase.from('questions').update({ topic_id: q.topic_id, body: q.body.trim(), options, ...pic }).eq('id', id)
-      if (error) return setErr(error.message)
+      if (error) { setSaving(false); return setErr(error.message) }
     } else {
       const { data, error } = await supabase.from('questions')
         .insert({ topic_id: q.topic_id, body: q.body.trim(), options, ...pic, status: 'draft', created_by: uid }).select('id').single()
-      if (error) return setErr(error.message)
+      if (error) { setSaving(false); return setErr(error.message) }
       id = data.id
     }
     const { error: e2 } = await supabase.from('question_answers')
       .upsert({ question_id: id, correct_id: q.correct, explanation: q.explanation.trim() || null })
-    if (e2) return setErr(e2.message)
+    if (e2) { setSaving(false); return setErr(e2.message) }
     if (after === 'submit') {
       const { error } = await supabase.rpc('submit_for_review', { p_ids: [id] })
-      if (error) return setErr(error.message)
+      if (error) { setSaving(false); return setErr(error.message) }
     }
     if (after === 'publish') {
       const { error } = await supabase.from('questions').update({ status: 'published', reviewed_by: uid, reviewed_at: new Date().toISOString(), review_note: null }).eq('id', id)
-      if (error) return setErr(error.message)
+      if (error) { setSaving(false); return setErr(error.message) }
     }
+    setSaving(false)
     setMsg(after === 'submit' ? 'Sent to the review queue.' : after === 'publish' ? 'Published.' : 'Saved as draft.')
     setQ({ ...blank, topic_id: q.topic_id }); setEditing(null); load(); onChange?.()
   }
@@ -100,6 +105,14 @@ export default function Questions({ onChange }) {
     setErr(error?.message || ''); load(); onChange?.()
   }
 
+  async function remove(x) {
+    if (!isAdmin || !window.confirm('Delete this question permanently? Its answers and attempt history for this question will also be removed.')) return
+    setErr(''); setMsg('')
+    const { error } = await supabase.from('questions').delete().eq('id', x.id)
+    if (error) { setSaving(false); return setErr(error.message) }
+    if (editing === x.id) { setEditing(null); setQ(blank) }
+    setMsg('Question deleted.'); load(); onChange?.()
+  }
   const myDrafts = list.filter((x) => x.status === 'draft' && x.created_by === uid).map((x) => x.id)
 
   return (
@@ -139,9 +152,9 @@ export default function Questions({ onChange }) {
         {err && <p role="alert" style={{ color: 'var(--color-margin)' }}>{err}</p>}
         {msg && <p role="status">{msg}</p>}
         <div className="flex flex-wrap gap-2">
-          <button className="btn" onClick={() => save('submit')}>Send for review</button>
-          <button className="btn btn-ghost" onClick={() => save('draft')}>Save draft</button>
-          {isAdmin && <button className="btn btn-ghost" onClick={() => save('publish')}>Publish now</button>}
+          <button type="button" className="btn" disabled={saving} onClick={() => save('submit')}>{saving ? 'Saving…' : 'Send for review'}</button>
+          <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => save('draft')}>Save draft</button>
+          {isAdmin && <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => save('publish')}>Publish now</button>}
           {editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setQ(blank) }}>Cancel</button>}
         </div>
       </div>
@@ -172,6 +185,7 @@ export default function Questions({ onChange }) {
                 {x.status === 'draft' && (own || isAdmin) && <button className="tab" onClick={() => submit([x.id])}>Send for review</button>}
                 {isAdmin && x.status !== 'draft' && <button className="tab" onClick={() => edit(x)}>Edit</button>}
                 {x.status === 'published' && canReview && <button className="tab" onClick={() => unpublish(x)}>Unpublish</button>}
+                {isAdmin && <button className="tab danger" onClick={() => remove(x)}>Delete</button>}
               </div>
             </div>
           )

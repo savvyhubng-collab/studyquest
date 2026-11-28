@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { BarChart3, Bell, BookOpen, CheckCircle2, ClipboardCheck, FileQuestion, GraduationCap, LayoutDashboard, LogOut, Search, School, Upload, Users } from 'lucide-react'
 import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
 import { CLASS_LEVELS } from '../lib/constants'
@@ -9,135 +11,93 @@ import Team from './admin/Team'
 
 const STAFF = ['contributor', 'reviewer', 'admin']
 const TABS = [
-  ['review', 'Review', ['reviewer', 'admin']],
-  ['questions', 'Questions', STAFF],
-  ['import', 'Import', STAFF],
-  ['topics', 'Topics', ['admin']],
-  ['schools', 'Schools', ['admin']],
-  ['team', 'Team', ['admin']],
+  ['dashboard', 'Dashboard', STAFF, LayoutDashboard],
+  ['review', 'Review queue', ['reviewer', 'admin'], ClipboardCheck],
+  ['questions', 'Questions', STAFF, FileQuestion],
+  ['import', 'Import questions', STAFF, Upload],
+  ['topics', 'Subjects & topics', ['admin'], BookOpen],
+  ['schools', 'Schools', ['admin'], School],
+  ['team', 'Team', ['admin'], Users],
 ]
+const TITLES = {
+  dashboard: ['Dashboard', 'A clear view of question-bank activity.'], review: ['Review queue', 'Check questions before they reach students.'],
+  questions: ['Questions', 'Create, edit and manage the full question bank.'], import: ['Import questions', 'Add many questions from a CSV file.'],
+  topics: ['Subjects & topics', 'Organise curriculum coverage.'], schools: ['Schools', 'Manage participating schools.'], team: ['Team', 'Manage staff permissions.'],
+}
 
 export default function Admin() {
   const { profile } = useAuth()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const role = profile?.role
-  const tabs = TABS.filter(([, , who]) => who.includes(role))
-  const [tab, setTab] = useState(null)
+  const tabs = useMemo(() => TABS.filter(([, , who]) => who.includes(role)), [role])
   const [pending, setPending] = useState(0)
-
+  const [search, setSearch] = useState('')
   const countPending = () => {
-    if (role === 'reviewer' || role === 'admin')
-      supabase.from('questions').select('id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => setPending(count || 0))
+    if (role === 'reviewer' || role === 'admin') supabase.from('questions').select('id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => setPending(count || 0))
   }
   useEffect(countPending, [role])
-
   if (!tabs.length) return <p>You need a staff account to see this page.</p>
-  const current = tab || tabs[0][0]
+  const requested = pathname.split('/')[2] || 'dashboard'
+  const current = tabs.some(([id]) => id === requested) ? requested : tabs[0][0]
+  const open = (id) => navigate(id === 'dashboard' ? '/admin' : `/admin/${id}`)
+  const [title, subtitle] = TITLES[current]
   return (
-    <>
-      <h1 className="text-3xl mb-3">Question bank</h1>
-      <div className="flex flex-wrap gap-2">
-        {tabs.map(([id, label]) => (
-          <button key={id} className={'tab ' + (current === id ? 'on' : '')} onClick={() => setTab(id)}>
-            {label}{id === 'review' && pending > 0 ? ` (${pending})` : ''}
-          </button>
-        ))}
-      </div>
-      <div className="mt-4">
-        {current === 'review' && <Review onChange={countPending} />}
-        {current === 'questions' && <Questions onChange={countPending} />}
-        {current === 'import' && <ImportCsv />}
-        {current === 'topics' && <Topics />}
-        {current === 'schools' && <Schools />}
-        {current === 'team' && <Team />}
-      </div>
-    </>
+    <div className="admin-shell">
+      <aside className="admin-sidebar">
+        <div className="admin-brand"><span><GraduationCap size={20} /></span>StudyQuest</div>
+        <nav aria-label="Admin navigation">
+          {tabs.map(([id, label, , Icon]) => <button key={id} className={current === id ? 'on' : ''} onClick={() => open(id)}><Icon size={18} /><span>{label}</span>{id === 'review' && pending > 0 && <b>{pending}</b>}</button>)}
+        </nav>
+        <div className="admin-profile"><div className="admin-avatar">{profile?.display_name?.[0]?.toUpperCase() || 'A'}</div><span><strong>{profile?.display_name || 'Staff member'}</strong><small>{role}</small></span><button className="admin-logout" onClick={() => supabase.auth.signOut()} title="Log out" aria-label="Log out"><LogOut size={18} /></button></div>
+      </aside>
+      <section className="admin-workspace">
+        <header className="admin-topbar"><label><Search size={17} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search questions" /></label><div className="admin-top-actions"><button aria-label="Notifications"><Bell size={19} /></button><button className="admin-signout" onClick={() => supabase.auth.signOut()}><LogOut size={17} /><span>Log out</span></button></div></header>
+        <main className="admin-main">
+          <div className="admin-heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{current !== 'questions' && <button className="admin-primary" onClick={() => open('questions')}>+ Add question</button>}</div>
+          {current === 'dashboard' && <Overview pending={pending} onOpen={open} />}
+          {current === 'review' && <Review onChange={countPending} />}
+          {current === 'questions' && <Questions search={search} onChange={countPending} />}
+          {current === 'import' && <ImportCsv />}
+          {current === 'topics' && <Topics />}
+          {current === 'schools' && <Schools />}
+          {current === 'team' && <Team />}
+        </main>
+      </section>
+    </div>
   )
+}
+
+function Overview({ pending, onOpen }) {
+  const [stats, setStats] = useState({ total: 0, published: 0, schools: 0, staff: 0 })
+  const [recent, setRecent] = useState([])
+  useEffect(() => { (async () => {
+    const [total, published, schools, staff, latest] = await Promise.all([
+      supabase.from('questions').select('id', { count: 'exact', head: true }), supabase.from('questions').select('id', { count: 'exact', head: true }).eq('status', 'published'),
+      supabase.from('schools').select('id', { count: 'exact', head: true }).eq('active', true), supabase.from('profiles').select('id', { count: 'exact', head: true }).neq('role', 'student'),
+      supabase.from('questions').select('id,body,status,created_at,topics(title,class_level)').order('created_at', { ascending: false }).limit(6),
+    ])
+    setStats({ total: total.count || 0, published: published.count || 0, schools: schools.count || 0, staff: staff.count || 0 }); setRecent(latest.data || [])
+  })() }, [])
+  const cards = [[stats.total, 'Total questions', FileQuestion], [stats.published, 'Published', CheckCircle2], [pending, 'Awaiting review', ClipboardCheck], [stats.schools, 'Active schools', School]]
+  return <><div className="admin-metrics">{cards.map(([value, label, Icon]) => <article key={label}><span><Icon size={19} /></span><small>{label}</small><strong>{value.toLocaleString()}</strong></article>)}</div>
+    <section className="admin-panel"><div className="admin-panel-title"><div><h2>Recent questions</h2><p>Latest additions across the question bank</p></div><button onClick={() => onOpen('questions')}>View all</button></div>
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Question</th><th>Class / topic</th><th>Status</th><th>Added</th></tr></thead><tbody>{recent.map((q) => <tr key={q.id}><td>{q.body}</td><td>{q.topics?.class_level || 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â'} Ãƒâ€šÃ‚Â· {q.topics?.title || 'No topic'}</td><td><span className={`status-pill ${q.status}`}>{q.status}</span></td><td>{new Date(q.created_at).toLocaleDateString()}</td></tr>)}{!recent.length && <tr><td colSpan="4">No questions yet.</td></tr>}</tbody></table></div>
+    </section></>
 }
 
 function Schools() {
-  const [rows, setRows] = useState([])
-  const [f, setF] = useState({ name: '', state: '', lga: '' })
-  const [err, setErr] = useState('')
-  const load = () => supabase.from('schools').select('*').order('name').then(({ data }) => setRows(data || []))
-  useEffect(() => { load() }, [])
-
-  async function add(e) {
-    e.preventDefault()
-    const { error } = await supabase.from('schools').insert(f)
-    setErr(error?.message || '')
-    if (!error) { setF({ name: '', state: '', lga: '' }); load() }
-  }
+  const [rows, setRows] = useState([]), [f, setF] = useState({ name: '', state: '', lga: '' }), [err, setErr] = useState('')
+  const load = () => supabase.from('schools').select('*').order('name').then(({ data }) => setRows(data || [])); useEffect(() => { load() }, [])
+  async function add(e) { e.preventDefault(); const { error } = await supabase.from('schools').insert(f); setErr(error?.message || ''); if (!error) { setF({ name: '', state: '', lga: '' }); load() } }
   async function toggle(s) { await supabase.from('schools').update({ active: !s.active }).eq('id', s.id); load() }
-
-  return (
-    <>
-      <form onSubmit={add} className="card grid gap-2">
-        <h3 className="text-xl">Add a school</h3>
-        <input className="field" placeholder="School name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <input className="field" placeholder="State" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })} />
-        <input className="field" placeholder="LGA" value={f.lga} onChange={(e) => setF({ ...f, lga: e.target.value })} />
-        {err && <p role="alert">{err}</p>}
-        <button className="btn">Add school</button>
-      </form>
-      <div className="mt-4 grid gap-2">
-        {rows.map((s) => (
-          <div key={s.id} className="card flex items-center justify-between gap-2">
-            <span><b>{s.name}</b><br /><small>{[s.lga, s.state].filter(Boolean).join(', ')}</small></span>
-            <button className="tab" onClick={() => toggle(s)}>{s.active ? 'Hide' : 'Show'}</button>
-          </div>
-        ))}
-      </div>
-    </>
-  )
+  return <div className="admin-two-col"><form onSubmit={add} className="admin-panel grid gap-2"><h2>Add a school</h2><input className="field" placeholder="School name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><input className="field" placeholder="State" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })} /><input className="field" placeholder="LGA" value={f.lga} onChange={(e) => setF({ ...f, lga: e.target.value })} />{err && <p role="alert">{err}</p>}<button className="btn">Add school</button></form><section className="admin-panel"><h2>All schools</h2>{rows.map((s) => <div key={s.id} className="admin-row"><span><b>{s.name}</b><small>{[s.lga, s.state].filter(Boolean).join(', ')}</small></span><button className="tab" onClick={() => toggle(s)}>{s.active ? 'Hide' : 'Show'}</button></div>)}</section></div>
 }
 
 function Topics() {
-  const [subjects, setSubjects] = useState([])
-  const [name, setName] = useState('')
-  const [t, setT] = useState({ subject_id: '', class_level: 'SS1', term: 1, title: '' })
-  const [err, setErr] = useState('')
-  const load = () => supabase.from('subjects').select('id,name,topics(id,title,class_level,term)').order('name')
-    .then(({ data }) => setSubjects(data || []))
-  useEffect(() => { load() }, [])
-
-  async function addSubject(e) {
-    e.preventDefault()
-    const { error } = await supabase.from('subjects').insert({ name })
-    setErr(error?.message || ''); if (!error) { setName(''); load() }
-  }
-  async function addTopic(e) {
-    e.preventDefault()
-    const { error } = await supabase.from('topics').insert({ ...t, term: Number(t.term) })
-    setErr(error?.message || ''); if (!error) { setT({ ...t, title: '' }); load() }
-  }
-
-  return (
-    <>
-      <form onSubmit={addSubject} className="card flex gap-2">
-        <input className="field" placeholder="New subject, e.g. Mathematics" required value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn">Add</button>
-      </form>
-      <form onSubmit={addTopic} className="card mt-3 grid gap-2">
-        <h3 className="text-xl">Add a topic</h3>
-        <select className="field" required value={t.subject_id} onChange={(e) => setT({ ...t, subject_id: e.target.value })}>
-          <option value="">Subject</option>
-          {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <div className="flex gap-2">
-          <select className="field" value={t.class_level} onChange={(e) => setT({ ...t, class_level: e.target.value })}>
-            {CLASS_LEVELS.map((c) => <option key={c}>{c}</option>)}
-          </select>
-          <select className="field" value={t.term} onChange={(e) => setT({ ...t, term: e.target.value })}>
-            {[1, 2, 3].map((n) => <option key={n} value={n}>Term {n}</option>)}
-          </select>
-        </div>
-        <input className="field" placeholder="Topic title (from the curriculum)" required value={t.title} onChange={(e) => setT({ ...t, title: e.target.value })} />
-        {err && <p role="alert">{err}</p>}
-        <button className="btn">Add topic</button>
-      </form>
-      {subjects.map((s) => (
-        <p key={s.id} className="mt-3"><b>{s.name}</b>: {s.topics.length} topics</p>
-      ))}
-    </>
-  )
+  const [subjects, setSubjects] = useState([]), [name, setName] = useState(''), [t, setT] = useState({ subject_id: '', class_level: 'SS1', term: 1, title: '' }), [err, setErr] = useState('')
+  const load = () => supabase.from('subjects').select('id,name,topics(id,title,class_level,term)').order('name').then(({ data }) => setSubjects(data || [])); useEffect(() => { load() }, [])
+  async function addSubject(e) { e.preventDefault(); const { error } = await supabase.from('subjects').insert({ name }); setErr(error?.message || ''); if (!error) { setName(''); load() } }
+  async function addTopic(e) { e.preventDefault(); const { error } = await supabase.from('topics').insert({ ...t, term: Number(t.term) }); setErr(error?.message || ''); if (!error) { setT({ ...t, title: '' }); load() } }
+  return <div className="admin-two-col"><div><form onSubmit={addSubject} className="admin-panel flex gap-2"><input className="field" placeholder="New subject" required value={name} onChange={(e) => setName(e.target.value)} /><button className="btn">Add</button></form><form onSubmit={addTopic} className="admin-panel mt-3 grid gap-2"><h2>Add a topic</h2><select className="field" required value={t.subject_id} onChange={(e) => setT({ ...t, subject_id: e.target.value })}><option value="">Subject</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select><div className="flex gap-2"><select className="field" value={t.class_level} onChange={(e) => setT({ ...t, class_level: e.target.value })}>{CLASS_LEVELS.map((c) => <option key={c}>{c}</option>)}</select><select className="field" value={t.term} onChange={(e) => setT({ ...t, term: e.target.value })}>{[1, 2, 3].map((n) => <option key={n} value={n}>Term {n}</option>)}</select></div><input className="field" placeholder="Topic title" required value={t.title} onChange={(e) => setT({ ...t, title: e.target.value })} />{err && <p role="alert">{err}</p>}<button className="btn">Add topic</button></form></div><section className="admin-panel"><h2>Curriculum</h2>{subjects.map((s) => <div className="admin-row" key={s.id}><b>{s.name}</b><span>{s.topics.length} topics</span></div>)}</section></div>
 }

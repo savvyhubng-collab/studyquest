@@ -39,11 +39,14 @@ function BottomNav() {
 }
 
 export default function App() {
-  const { session, synced, dismissSynced } = useAuth()
+  const { session, profile, synced, dismissSynced } = useAuth()
   const online = useOnline()
   const { pathname } = useLocation()
-  if (session === undefined) return <div className="page">Loading…</div>
+  if (session === undefined) return <div className="page">Loadingâ€¦</div>
   if (!session) return <div className="page"><Auth /></div>
+
+  const staff = profile && profile.role !== 'student'
+  if (staff && !pathname.startsWith('/admin')) return <Navigate to="/admin" replace />
 
   const focus = /^\/(quiz|mock)\//.test(pathname)
   const wide = pathname.startsWith('/admin')
@@ -70,10 +73,10 @@ export default function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/activity" element={<Activity />} />
         <Route path="/play" element={<PlayNow />} />
-        <Route path="/admin" element={<Admin />} />
+        <Route path="/admin/*" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
-      {!focus && <BottomNav />}
+      {!focus && !staff && <BottomNav />}
     </div>
   )
 }
