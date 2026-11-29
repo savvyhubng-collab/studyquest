@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { BarChart3, Bell, BookOpen, CheckCircle2, ClipboardCheck, FileQuestion, GraduationCap, LayoutDashboard, LogOut, Search, School, Upload, Users } from 'lucide-react'
+import { BarChart3, Bell, BookOpen, ClipboardCheck, FileQuestion, GraduationCap, LayoutDashboard, LogOut, Search, School, Upload, Users } from 'lucide-react'
 import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
 import { CLASS_LEVELS } from '../lib/constants'
@@ -69,20 +69,20 @@ export default function Admin() {
 }
 
 function Overview({ pending, onOpen }) {
-  const [stats, setStats] = useState({ total: 0, published: 0, schools: 0, staff: 0 })
+  const [stats, setStats] = useState({ total: 0, students: 0, schools: 0 })
   const [recent, setRecent] = useState([])
   useEffect(() => { (async () => {
-    const [total, published, schools, staff, latest] = await Promise.all([
-      supabase.from('questions').select('id', { count: 'exact', head: true }), supabase.from('questions').select('id', { count: 'exact', head: true }).eq('status', 'published'),
-      supabase.from('schools').select('id', { count: 'exact', head: true }).eq('active', true), supabase.from('profiles').select('id', { count: 'exact', head: true }).neq('role', 'student'),
+    const [total, students, schools, latest] = await Promise.all([
+      supabase.from('questions').select('id', { count: 'exact', head: true }), supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student'),
+      supabase.from('schools').select('id', { count: 'exact', head: true }).eq('active', true),
       supabase.from('questions').select('id,body,status,created_at,topics(title,class_level)').order('created_at', { ascending: false }).limit(6),
     ])
-    setStats({ total: total.count || 0, published: published.count || 0, schools: schools.count || 0, staff: staff.count || 0 }); setRecent(latest.data || [])
+    setStats({ total: total.count || 0, students: students.count || 0, schools: schools.count || 0 }); setRecent(latest.data || [])
   })() }, [])
-  const cards = [[stats.total, 'Total questions', FileQuestion], [stats.published, 'Published', CheckCircle2], [pending, 'Awaiting review', ClipboardCheck], [stats.schools, 'Active schools', School]]
+  const cards = [[stats.total, 'Total questions', FileQuestion], [stats.students, 'Total students', Users], [pending, 'Awaiting review', ClipboardCheck], [stats.schools, 'Active schools', School]]
   return <><div className="admin-metrics">{cards.map(([value, label, Icon]) => <article key={label}><span><Icon size={19} /></span><small>{label}</small><strong>{value.toLocaleString()}</strong></article>)}</div>
     <section className="admin-panel"><div className="admin-panel-title"><div><h2>Recent questions</h2><p>Latest additions across the question bank</p></div><button onClick={() => onOpen('questions')}>View all</button></div>
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Question</th><th>Class / topic</th><th>Status</th><th>Added</th></tr></thead><tbody>{recent.map((q) => <tr key={q.id}><td>{q.body}</td><td>{q.topics?.class_level || 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â'} Ãƒâ€šÃ‚Â· {q.topics?.title || 'No topic'}</td><td><span className={`status-pill ${q.status}`}>{q.status}</span></td><td>{new Date(q.created_at).toLocaleDateString()}</td></tr>)}{!recent.length && <tr><td colSpan="4">No questions yet.</td></tr>}</tbody></table></div>
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Question</th><th>Class / topic</th><th>Status</th><th>Added</th></tr></thead><tbody>{recent.map((q) => <tr key={q.id}><td>{q.body}</td><td>{q.topics?.class_level || '—'} · {q.topics?.title || 'No topic'}</td><td><span className={`status-pill ${q.status}`}>{q.status}</span></td><td>{new Date(q.created_at).toLocaleDateString()}</td></tr>)}{!recent.length && <tr><td colSpan="4">No questions yet.</td></tr>}</tbody></table></div>
     </section></>
 }
 

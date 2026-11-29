@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth'
 import { supabase } from '../../lib/supabase'
 import RichText from '../../components/RichText'
@@ -7,56 +7,156 @@ import QImage from '../../components/QImage'
 export default function Review({ onChange }) {
   const { profile } = useAuth()
   const [items, setItems] = useState(null)
-  const [note, setNote] = useState({})
+  const [note, setNote] = useState('')
   const [open, setOpen] = useState(null)
   const [err, setErr] = useState('')
+  const [message, setMessage] = useState('')
+  const [selected, setSelected] = useState([])
+  const [bulkBusy, setBulkBusy] = useState(false)
 
-  const load = () => supabase.rpc('review_queue').then(({ data, error }) => { if (error) setErr(error.message); else setItems(data) })
+  async function load() {
+    setErr('')
+    const { data, error } = await supabase.rpc('review_queue')
+    if (error) {
+      setErr(error.message)
+      setItems([])
+      return
+    }
+
+    const nextItems = data || []
+    setItems(nextItems)
+    setSelected((current) => current.filter((id) => nextItems.some((item) => item.id === id)))
+  }
+
   useEffect(() => { load() }, [])
+
+  const eligibleItems = useMemo(
+    () => (items || []).filter((item) => !(item.is_mine && profile?.role !== 'admin')),
+    [items, profile?.role],
+  )
+  const eligibleIds = eligibleItems.map((item) => item.id)
+  const allEligibleSelected = eligibleIds.length > 0 && eligibleIds.every((id) => selected.includes(id))
+
+  function toggleSelected(id) {
+    setSelected((current) => (
+      current.includes(id) ? current.filter((itemId) => itemId !== id) : [...current, id]
+    ))
+  }
+
+  function toggleAllEligible() {
+    setSelected(allEligibleSelected ? [] : eligibleIds)
+  }
 
   async function act(id, action) {
     setErr('')
-    const { error } = await supabase.rpc('review_question', { p_id: id, p_action: action, p_note: note[id] || null })
+    setMessage('')
+    const { error } = await supabase.rpc('review_question', {
+      p_id: id,
+      p_action: action,
+      p_note: note || null,
+    })
     if (error) return setErr(error.message)
-    setOpen(null); load(); onChange?.()
+    setSelected((current) => current.filter((itemId) => itemId !== id))
+    setNote('')
+    setOpen(null)
+    await load()
+    onChange?.()
   }
 
-  if (!items) return <p>{err || 'Loading the queue…'}</p>
-  return (
-    <>
-      <p>{items.length} question{items.length === 1 ? '' : 's'} waiting.</p>
-      {err && <p role="alert" style={{ color: 'var(--color-margin)' }}>{err}</p>}
-      <div className="mt-3 grid gap-3">
-        {items.map((x) => {
-          const blocked = x.is_mine && profile.role !== 'admin'
-          return (
-            <div key={x.id} className="card">
-              <small>{x.subject}, {x.class_level}: {x.topic}. Written by {x.creator}{x.is_mine ? ' (you)' : ''}</small>
-              <h3 className="mt-1 text-xl"><RichText text={x.body} /></h3>
-              <QImage q={x} />
-              {x.options.map((o) => (
-                <div key={o.id} className={'opt ' + (o.id === x.correct_id ? 'right' : '')}>{o.id.toUpperCase()}. <RichText text={o.text} /></div>
-              ))}
-              {x.explanation && <p className="mt-2"><b>Explanation:</b> <RichText text={x.explanation} /></p>}
-              {x.previous_note && <p className="mt-2"><small>Earlier note: {x.previous_note}</small></p>}
-              {blocked ? <p className="mt-2">Waiting for another reviewer.</p> : open === x.id ? (
-                <div className="mt-3 grid gap-2">
-                  <textarea className="field" rows={2} placeholder="What needs fixing?" value={note[x.id] || ''} onChange={(e) => setNote({ ...note, [x.id]: e.target.value })} />
-                  <div className="flex gap-2">
-                    <button className="btn" onClick={() => act(x.id, 'return')}>Send back</button>
-                    <button className="btn btn-ghost" onClick={() => setOpen(null)}>Cancel</button>
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-3 flex gap-2">
-                  <button className="btn" onClick={() => act(x.id, 'approve')}>Approve and publish</button>
-                  <button className="btn btn-ghost" onClick={() => setOpen(x.id)}>Send back</button>
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </>
-  )
+  async function approveSelected() {
+    const ids = selected.filter((id) => eligibleIds.includes(id))
+    if (!ids.length || bulkBusy) return
+    if (!window.confirm(`Approve and publish ${ids.length} selected question${ids.length === 1 ? '' : 's'}?`)) return
+
+    setBulkBusy(true)
+    setErr('')
+    setMessage('')
+
+    let approved = 0
+    const failures = []
+    for (const id of ids) {
+      const { error } = await supabase.rpc('review_question', {
+        p_id: id,
+        p_action: 'approve',
+        p_note: null,
+      })
+      if (error) failures.push(error.message)
+      else approved += 1
+    }
+
+    setSelected([])
+    setBulkBusy(false)
+    setMessage(`${approved} question${approved === 1 ? '' : 's'} approved and published.`)
+    if (failures.length) setErr(`${failures.length} question${failures.length === 1 ? '' : 's'} could not be approved. ${[...new Set(failures)].join(' ')}`)
+    await load()
+    onChange?.()
+  }
+
+  if (items === null) return <div className="card muted">Loading review queue…</div>
+
+  return <div>
+    <h2>Review queue</h2>
+    <p className="muted">Every question needs an independent check before learners see it. Contributors cannot approve their own work.</p>
+
+    {items.length > 0 && <div className="review-bulk-bar">
+      <label className="review-select-all">
+        <input
+          type="checkbox"
+          checked={allEligibleSelected}
+          onChange={toggleAllEligible}
+          disabled={!eligibleIds.length || bulkBusy}
+        />
+        Select all eligible
+      </label>
+      <span className="muted">{selected.length} selected</span>
+      <button className="btn primary" onClick={approveSelected} disabled={!selected.length || bulkBusy}>
+        {bulkBusy ? 'Approving…' : 'Approve selected'}
+      </button>
+    </div>}
+
+    {err && <div className="error">{err}</div>}
+    {message && <div className="success">{message}</div>}
+    {items.length === 0 && <div className="card muted">Nothing waiting for review.</div>}
+
+    <div className="stack">
+      {items.map((x) => {
+        const blocked = x.is_mine && profile?.role !== 'admin'
+        const isSelected = selected.includes(x.id)
+        return <div className={`card review-card${isSelected ? ' selected' : ''}`} key={x.id}>
+          <div className="review-card-head">
+            {!blocked && <label className="review-select-question">
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={() => toggleSelected(x.id)}
+                disabled={bulkBusy}
+              />
+              Select
+            </label>}
+            <small className="muted">{x.subject}, {x.class_level}: {x.topic}. Written by {x.creator}{x.is_mine ? ' (you)' : ''}</small>
+          </div>
+          <h3 className="mt-1 text-xl"><RichText text={x.body} /></h3>
+          <QImage q={x} />
+          <div className="option-preview">
+            {(x.options || []).map((o) => <div key={o.id} className={'opt ' + (o.id === x.correct_id ? 'right' : '')}>
+              <b>{o.id.toUpperCase()}.</b> <RichText text={o.text} />
+            </div>)}
+          </div>
+          {x.explanation && <p className="muted"><b>Explanation:</b> <RichText text={x.explanation} /></p>}
+          {x.previous_note && <p className="mt-2"><small>Earlier note: {x.previous_note}</small></p>}
+          {blocked
+            ? <div className="review-blocked">Another reviewer must approve your question.</div>
+            : <div className="review-actions">
+              <button className="btn primary" onClick={() => act(x.id, 'approve')} disabled={bulkBusy}>Approve and publish</button>
+              <button className="btn" onClick={() => setOpen(open === x.id ? null : x.id)} disabled={bulkBusy}>Send back</button>
+            </div>}
+          {open === x.id && <div className="return-box">
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="What needs fixing?" />
+            <button className="btn danger" onClick={() => act(x.id, 'return')} disabled={!note.trim()}>Return to contributor</button>
+          </div>}
+        </div>
+      })}
+    </div>
+  </div>
 }
+
