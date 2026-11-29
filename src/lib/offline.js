@@ -1,4 +1,4 @@
-import { imgSave } from './imgcache'
+﻿import { imgSave } from './imgcache'
 // Offline helpers: local cache, pending-attempt queue, and sync.
 const P = 'sq:'
 export const cacheGet = (k) => { try { return JSON.parse(localStorage.getItem(P + k)) } catch { return null } }
@@ -9,7 +9,11 @@ export const isNetworkError = (error) =>
 
 // Download up to 30 questions (no answers) for a topic so it works offline.
 export async function savePool(supabase, topicId) {
-  const { data, error } = await supabase.rpc('get_quiz', { p_topic: topicId, p_count: 30 })
+  const [{ data, error }, topic] = await Promise.all([
+    supabase.rpc('get_quiz', { p_topic: topicId, p_count: 30 }),
+    supabase.from('topics').select('*, subjects(name)').eq('id', topicId).maybeSingle(),
+  ])
+  if (topic.data) cacheSet('topic:' + topicId, topic.data)
   if (error || !data) return false
   cacheSet('pool:' + topicId, data)
   await Promise.all(data.filter((q) => q.image_url).map((q) => imgSave(q.image_url)))
@@ -34,3 +38,4 @@ export async function flushQueue(supabase, userId) {
   cacheSet('queue', q)
   return done
 }
+

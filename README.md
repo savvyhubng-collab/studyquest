@@ -5,7 +5,7 @@ Gamified CBT practice for secondary school students. React + Vite + Tailwind + S
 ## Run it
 
 1. Create a project at supabase.com.
-2. On a new project only, run `supabase/schema.sql` once. Then apply `002_import_and_mocks.sql` through `006_avatar_signup.sql` in numeric order, followed optionally by `seed.sql`. On an existing project, never replay an older stage alone: later migrations replace some function bodies.
+2. On a new project only, run `supabase/schema.sql` once. Then apply `002_import_and_mocks.sql` through `008_topic_learning_intro.sql` in numeric order, followed optionally by `seed.sql`. On an existing project, never replay an older stage alone: later migrations replace some function bodies.
 3. Authentication > Providers > Email: turn **off** "Confirm email" (required for username accounts, which have no inbox).
 4. Copy `.env.example` to `.env` and paste your Project URL and anon key (Settings > API). Variable names must remain `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; database connection strings are server-side tooling only. Set `VITE_STUDENT_EMAIL_DOMAIN` to a domain you control (see below).
 5. `npm install` then `npm run dev`.
@@ -39,7 +39,7 @@ Gamified CBT practice for secondary school students. React + Vite + Tailwind + S
 - Writers upload a picture in Admin > Questions. It is shrunk to 800 px and compressed in the browser (max 300 KB), stored in the public `question-images` bucket, and needs alt text.
 - Saved topics also save their pictures on the device (IndexedDB) for offline use.
 - Maths uses KaTeX: `$x^2+3x$` inline, `$$\frac{a}{b}$$` display, `\$` for a real dollar sign. Works in questions, options and explanations, with a live preview in the editor. KaTeX loads only when a question has maths.
-- CSV: optional `image_url` (must be an uploaded question picture) and `image_alt` columns.
+- CSV: optional `topic_summary`, `learning_objectives`, and `key_points` populate the lesson shown before a quiz. Separate list items with `|`. Optional `image_url` (an uploaded question picture) and `image_alt` are also supported.
 
 ## Reviewer workflow
 
@@ -73,3 +73,4 @@ npx cap open android
 
 CSV bulk import, offline question cache, timed mock exams, badges, reviewer workflow,
 leaderboard caching (materialized views), email-free signup for students without email.
+

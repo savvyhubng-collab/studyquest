@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { useAuth } from '../../auth'
 import { supabase } from '../../lib/supabase'
 import { uploadQuestionImage } from '../../lib/image'
@@ -124,9 +124,9 @@ export default function Questions({ onChange, search = '' }) {
           {topics.map((t) => <option key={t.id} value={t.id}>{t.subjects?.name}, {t.class_level}: {t.title}</option>)}
         </select>
         <textarea className="field" rows={3} placeholder="Question" value={q.body} onChange={(e) => setQ({ ...q, body: e.target.value })} />
-        <small>Maths: write $x^2 + 3x$ inline or $$\frac{a}{b}$$ on its own line. Use \$ for a real dollar sign. Works in options and explanations too.</small>
+        <small>Maths: write $x^2 + 3x$ inline or $$\frac&#123;a&#125;&#123;b&#125;$$ on its own line. Use \$ for a real dollar sign. Works in options and explanations too.</small>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="tab">{uploading ? 'Uploading…' : q.image_url ? 'Replace picture' : 'Add a picture'}
+          <label className="tab">{uploading ? 'Uploadingâ€¦' : q.image_url ? 'Replace picture' : 'Add a picture'}
             <input type="file" accept="image/*" onChange={pickImage} disabled={uploading} style={{ display: 'none' }} />
           </label>
           {q.image_url && <button type="button" className="tab" onClick={() => setQ({ ...q, image_url: '', image_alt: '' })}>Remove picture</button>}
@@ -152,7 +152,7 @@ export default function Questions({ onChange, search = '' }) {
         {err && <p role="alert" style={{ color: 'var(--color-margin)' }}>{err}</p>}
         {msg && <p role="status">{msg}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn" disabled={saving} onClick={() => save('submit')}>{saving ? 'Saving…' : 'Send for review'}</button>
+          <button type="button" className="btn" disabled={saving} onClick={() => save('submit')}>{saving ? 'Savingâ€¦' : 'Send for review'}</button>
           <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => save('draft')}>Save draft</button>
           {isAdmin && <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => save('publish')}>Publish now</button>}
           {editing && <button className="btn btn-ghost" onClick={() => { setEditing(null); setQ(blank) }}>Cancel</button>}
@@ -194,3 +194,4 @@ export default function Questions({ onChange, search = '' }) {
     </>
   )
 }
+

@@ -1,4 +1,4 @@
--- StudyQuest schema. Run once in Supabase: SQL Editor > New query > paste > Run.
+﻿-- StudyQuest schema. Run once in Supabase: SQL Editor > New query > paste > Run.
 
 create extension if not exists pgcrypto;
 
@@ -26,7 +26,9 @@ create table topics (
   id uuid primary key default gen_random_uuid(),
   subject_id uuid not null references subjects on delete cascade,
   class_level text not null, term int not null default 1,
-  title text not null, sort_order int not null default 0
+  title text not null, sort_order int not null default 0,
+  summary text, learning_objectives text[] not null default '{}',
+  key_points text[] not null default '{}', intro_updated_at timestamptz
 );
 
 create table questions (
@@ -222,3 +224,4 @@ grant execute on function get_quiz, submit_attempt to authenticated;
 
 -- After creating your own account in the app, make yourself admin:
 --   update profiles set role = 'admin' where id = (select id from auth.users where email = 'YOU@EXAMPLE.COM');
+

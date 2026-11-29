@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
 import { AVATARS, CLASS_LEVELS } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import { usernameOf } from '../lib/login'
+import { getQuizTheme, QUIZ_THEMES, saveQuizTheme } from '../lib/quizThemes'
+import { animationsEnabled, setAnimationsEnabled } from '../lib/preferences'
+import { setSoundMuted, setSoundVolume, soundMuted, soundVolume } from '../lib/sound'
 
 export default function Settings() {
   const { profile, session, refresh } = useAuth()
@@ -17,19 +20,35 @@ export default function Settings() {
     supabase.from('schools').select('id,name,state').eq('active', true).order('name').then(({ data }) => setSchools(data || []))
   }, [])
   useEffect(() => {
-    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1' })
-  }, [profile])
+    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), sound: !soundMuted(), volume: soundVolume() })
+  }, [profile, session?.user?.id])
 
-  if (!f) return <p>Loading…</p>
+  if (!f) return <p>Loadingâ€¦</p>
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
+  function toggleAnimations() {
+    const next = !f.animations
+    setF({ ...f, animations: next })
+    setAnimationsEnabled(next)
+  }
+  function toggleSound() {
+    const next = !f.sound
+    setF({ ...f, sound: next })
+    setSoundMuted(!next)
+  }
+  function changeVolume(e) {
+    const next = Number(e.target.value)
+    setF({ ...f, volume: next, sound: next > 0 ? true : f.sound })
+    setSoundVolume(next)
+    if (next > 0 && !f.sound) setSoundMuted(false)
+  }
   async function save(e) {
     e.preventDefault(); setBusy(true); setMsg('')
     const { error } = await supabase.rpc('update_my_profile', {
       p_display_name: f.display_name, p_school_id: f.school_id, p_class_level: f.class_level, p_avatar: f.avatar,
     })
     setMsg(error ? error.message : 'Saved.')
-    if (!error) refresh()
+    if (!error) { saveQuizTheme(session.user.id, f.quiz_theme); refresh() }
     setBusy(false)
   }
 
@@ -49,7 +68,20 @@ export default function Settings() {
             </button>
           ))}
         </div>
-        <label><b>Nickname</b>
+        <fieldset className="theme-settings">
+          <legend>Choose your quiz world</legend>
+          <p>Your selected world will appear in practice quizzes, mock exams, and result summaries.</p>
+          <div className="theme-pick">
+            {QUIZ_THEMES.map((theme) => <button type="button" key={theme.id} className={f.quiz_theme === theme.id ? 'on' : ''} onClick={() => setF({ ...f, quiz_theme: theme.id })} aria-pressed={f.quiz_theme === theme.id}>
+              <img src={theme.image} alt="" /><span><b>{theme.name}</b><small>{theme.description}</small></span>
+            </button>)}
+          </div>
+        </fieldset>        <fieldset className="experience-settings">
+          <legend>Sound and motion</legend>
+          <div className="setting-switch"><span><b>Background animation</b><small>Move birds, plants, bubbles, stars, and other scenery.</small></span><button type="button" className={f.animations ? 'switch on' : 'switch'} onClick={toggleAnimations} role="switch" aria-checked={f.animations}><i /></button></div>
+          <div className="setting-switch"><span><b>Quiz sound</b><small>Background music and quiz sound effects.</small></span><button type="button" className={f.sound ? 'switch on' : 'switch'} onClick={toggleSound} role="switch" aria-checked={f.sound}><i /></button></div>
+          <label className="volume-setting"><span><b>Volume</b><output>{f.volume}%</output></span><input type="range" min="0" max="100" step="5" value={f.volume} onChange={changeVolume} disabled={!f.sound} aria-label="Quiz sound volume" /></label>
+        </fieldset>        <label><b>Nickname</b>
           <input className="field" value={f.display_name} maxLength={20} required onChange={set('display_name')} />
         </label>
         <small>Everyone can see your nickname on the leaderboard. Don't use your full name.</small>
@@ -79,3 +111,6 @@ export default function Settings() {
     </>
   )
 }
+
+
+

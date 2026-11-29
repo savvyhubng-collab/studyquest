@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
@@ -14,7 +14,7 @@ export default function Practice() {
   const [saving, setSaving] = useState('')
 
   useEffect(() => {
-    supabase.from('subjects').select('id,name,topics(id,title,term,class_level,sort_order)').order('name')
+    supabase.from('subjects').select('id,name,topics(*)').order('name')
       .then(({ data, error }) => {
         if (data && !error) { setSubjects(data); cacheSet('subjects', data) }
         else setSubjects(cacheGet('subjects') || [])
@@ -31,7 +31,7 @@ export default function Practice() {
     .filter((s) => s.topics.length)
 
   async function saveAll() {
-    setSaving('Saving…')
+    setSaving('Savingâ€¦')
     let n = 0
     for (const s of shown) for (const t of s.topics) if (await savePool(supabase, t.id)) n++
     setSaving(`Saved ${n} topics for offline use.`)
@@ -69,3 +69,4 @@ export default function Practice() {
     </>
   )
 }
+

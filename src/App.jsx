@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Gamepad2, Home, Medal, Play, Settings as Cog } from 'lucide-react'
 import { useAuth } from './auth'
@@ -13,6 +13,8 @@ import Settings from './pages/Settings'
 import Activity from './pages/Activity'
 import PlayNow from './pages/PlayNow'
 import Admin from './pages/Admin'
+import ThemeMotion from './components/ThemeMotion'
+import { getQuizTheme } from './lib/quizThemes'
 
 function useOnline() {
   const [on, setOn] = useState(navigator.onLine)
@@ -42,7 +44,14 @@ export default function App() {
   const { session, profile, synced, dismissSynced } = useAuth()
   const online = useOnline()
   const { pathname } = useLocation()
-  if (session === undefined) return <div className="page">Loadingâ€¦</div>
+  const [quizTheme, setQuizTheme] = useState(() => getQuizTheme(session?.user?.id))
+  useEffect(() => {
+    const syncTheme = () => setQuizTheme(getQuizTheme(session?.user?.id))
+    syncTheme()
+    window.addEventListener('quiz-theme-change', syncTheme)
+    return () => window.removeEventListener('quiz-theme-change', syncTheme)
+  }, [session?.user?.id])
+  if (session === undefined) return <div className="page">LoadingÃ¢â‚¬Â¦</div>
   if (!session) return <div className="page"><Auth /></div>
 
   const staff = profile && profile.role !== 'student'
@@ -51,8 +60,7 @@ export default function App() {
   const focus = /^\/(quiz|mock)\//.test(pathname)
   const wide = pathname.startsWith('/admin')
   return (
-    <div className={'shell ' + (wide ? 'wide ' : '') + (focus ? 'focus' : '')}>
-      {!online && (
+    <div className={'shell ' + (wide ? 'wide ' : '') + (focus ? 'focus ' : '') + (!staff ? `app-world world-${quizTheme.id}` : '')} style={!staff ? { '--app-world-bg': `url(${quizTheme.image})` } : undefined}>      {!online && (
         <div className="card mb-3" role="status" style={{ background: 'var(--color-hi)' }}>
           You're offline. Saved topics still work, and quizzes are scored when you reconnect.
         </div>
@@ -63,6 +71,8 @@ export default function App() {
           <button className="tab" onClick={dismissSynced}>OK</button>
         </div>
       )}
+      {!focus && !staff && <ThemeMotion theme={quizTheme.id} />}
+      <main className={!wide && !focus ? 'student-world-content' : undefined}>
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/practice" element={<Practice />} />
@@ -76,7 +86,11 @@ export default function App() {
         <Route path="/admin/*" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
+            </main>
       {!focus && !staff && <BottomNav />}
     </div>
   )
 }
+
+
+

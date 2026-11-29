@@ -1,4 +1,4 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { REQUIRED, TEMPLATE, check, parseCsv } from '../lib/csv'
 
@@ -34,7 +34,7 @@ export default function ImportCsv() {
       if (error) { setOut(`Stopped: ${error.message}. ${inserted} imported before the error.`); return setBusy(false) }
       inserted += data.inserted; skipped += data.skipped
     }
-    setOut(`Imported ${inserted} questions. Skipped ${skipped} duplicates. They are waiting in the review queue.`)
+    setOut(`Imported ${inserted} questions. Skipped ${skipped} duplicates. Topic lesson notes were also saved. Questions are waiting in the review queue.`)
     setRows([]); setBusy(false)
   }
 
@@ -47,7 +47,7 @@ export default function ImportCsv() {
   return (
     <div className="card grid gap-3">
       <h3 className="text-xl">Import questions from CSV</h3>
-      <p>Columns: subject, class_level, term, topic, question, option_a to option_d, correct (A to D), explanation, status, plus optional image_url and image_alt (the picture must be uploaded in the Questions tab first). Maths works with $...$. Rows go to the review queue (status: pending) unless you set draft. Only admins can publish directly or create new subjects and topics.</p>
+      <p>Question columns: subject, class_level, term, topic, question, option_a to option_d, correct (A to D), explanation and status. For the lesson shown before a quiz, add optional topic_summary, learning_objectives and key_points. Separate multiple objectives or key points with a | character. You may repeat the same topic notes on every question row. Optional image_url and image_alt still apply to question pictures. Maths works with $...$.</p>
       <div className="flex flex-wrap gap-2">
         <button className="btn btn-ghost" onClick={template}>Download template</button>
         <input type="file" accept=".csv,text/csv" onChange={pick} className="field" style={{ width: 'auto' }} aria-label="CSV file" />
@@ -56,7 +56,7 @@ export default function ImportCsv() {
       {errors.length > 0 && (
         <ul role="alert" style={{ color: 'var(--color-margin)' }}>
           {errors.slice(0, 20).map((e) => <li key={e}>{e}</li>)}
-          {errors.length > 20 && <li>…and {errors.length - 20} more</li>}
+          {errors.length > 20 && <li>â€¦and {errors.length - 20} more</li>}
         </ul>
       )}
       {rows.length > 0 && <button className="btn" disabled={busy} onClick={run}>Import {rows.length} questions</button>}
@@ -64,3 +64,4 @@ export default function ImportCsv() {
     </div>
   )
 }
+

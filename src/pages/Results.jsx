@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { ArrowRight, Check, ChevronDown, ChevronUp, GraduationCap, RotateCcw, Star, Trophy, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import RichText from '../components/RichText'
 import QImage from '../components/QImage'
-import { levelFor, levelStart, titleFor, XP_PER_LEVEL } from '../auth'
+import { levelFor, levelStart, titleFor, useAuth, XP_PER_LEVEL } from '../auth'
 import { playSound } from '../lib/sound'
-import questBg from '../assets/quiz-adventure-v2.webp'
-import questStudent from '../assets/quest-student.webp'
+import { getQuizTheme } from '../lib/quizThemes'
 
 export default function Results({ result, questions }) {
+  const { session } = useAuth()
+  const theme = getQuizTheme(session?.user?.id)
   const [grow, setGrow] = useState(false)
   const [showReview, setShowReview] = useState(false)
   useEffect(() => { requestAnimationFrame(() => setGrow(true)); playSound(result.total > 0 && result.score / result.total >= .7 ? 'success' : 'finish') }, [result.score, result.total])
@@ -19,10 +20,9 @@ export default function Results({ result, questions }) {
   const startPct = l1 > l0 ? 0 : pct(before, l0)
   const wrong = result.total - result.score
 
-  return <div className="results-adventure" style={{ '--results-bg': `url(${questBg})` }}>
-    <header className="results-brand"><span><GraduationCap size={24} /></span><b>Study<span>Quest</span></b><Link to="/" aria-label="Home">âŒ‚</Link></header>
+  return <div className={`results-adventure theme-${theme.id}`} style={{ '--results-bg': `url(${theme.image})` }}>
+    <header className="results-brand"><span><GraduationCap size={24} /></span><b>Study<span>Quest</span></b><Link to="/" aria-label="Home">Ã¢Å’â€š</Link></header>
     <section className="results-hero">
-      <img src={questStudent} alt="A StudyQuest student celebrating" />
       <div className="results-complete"><Trophy size={30} /><small>Adventure complete</small><h1>Quiz Complete!</h1></div>
       <div className="results-score"><Star fill="currentColor" /><span><small>Score</small><b>{scorePct}%</b><em>{result.score} / {result.total} correct</em></span></div>
     </section>
@@ -35,7 +35,7 @@ export default function Results({ result, questions }) {
         <div className="result-xp"><span>XP</span><small>XP earned</small><b>+{gained} XP</b></div>
         <div className="result-level"><span>Level {l1}</span><div className="bar"><i style={{ width: `${grow ? pct(after, l1) : startPct}%` }} /></div><small>{levelStart(l1 + 1) - after} XP to Level {l1 + 1}</small></div>
       </section>
-      <div className="result-message"><Trophy size={22} />{scorePct >= 70 ? 'Great job! The next adventure is waiting.' : 'Keep goingâ€”every attempt takes you closer to the castle.'}</div>
+      <div className="result-message"><Trophy size={22} />{scorePct >= 70 ? 'Great job! The next adventure is waiting.' : 'Keep goingÃ¢â‚¬â€every attempt takes you closer to the castle.'}</div>
       {result.bonus && <p className="result-note">Includes a 20 XP bonus for scoring 70% or more.</p>}
       {result.late && <p className="result-note">Your answers arrived after time was up, so this attempt earned no XP.</p>}
       {result.capped && <p className="result-note">You reached today's XP limit. Come back tomorrow for more XP.</p>}
@@ -50,3 +50,4 @@ export default function Results({ result, questions }) {
     </main>
   </div>
 }
+
