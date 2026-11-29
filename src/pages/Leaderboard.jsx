@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { levelFor } from '../auth'
 import Avatar from '../components/Avatar'
+import CountUp from '../components/CountUp'
 
 export default function Leaderboard() {
   const [tab, setTab] = useState('students')
@@ -29,7 +30,7 @@ export default function Leaderboard() {
               <b>{tab === 'students' ? r.display_name : r.school}</b><br />
               <small>{tab === 'students' ? r.school : `${r.students} students${r.state ? `, ${r.state}` : ''}`}</small>
             </div>
-            <span className="pts">{r.total_xp.toLocaleString()} pts{tab === 'students' ? ` · Lv ${levelFor(r.total_xp)}` : ''}</span>
+            <span className="pts"><CountUp value={r.total_xp} suffix=" pts" />{tab === 'students' ? ` · Lv ${levelFor(r.total_xp)}` : ''}</span>
           </div>
         ))}
       </div>

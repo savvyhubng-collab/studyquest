@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Gamepad2, Home, Medal, Play, Settings as Cog } from 'lucide-react'
 import { useAuth } from './auth'
@@ -15,6 +15,7 @@ import PlayNow from './pages/PlayNow'
 import Admin from './pages/Admin'
 import ThemeMotion from './components/ThemeMotion'
 import { getQuizTheme } from './lib/quizThemes'
+import CountUp from './components/CountUp'
 
 function useOnline() {
   const [on, setOn] = useState(navigator.onLine)
@@ -67,7 +68,7 @@ export default function App() {
       )}
       {synced.length > 0 && (
         <div className="card mb-3 flex items-center justify-between gap-2" role="status">
-          <span>Offline quizzes scored: {synced.reduce((n, r) => n + r.score, 0)} correct, +{synced.reduce((n, r) => n + r.xp + (r.badge_xp || 0), 0)} XP.</span>
+          <span>Offline quizzes scored: {synced.reduce((n, r) => n + r.score, 0)} correct, <CountUp value={synced.reduce((n, r) => n + r.xp + (r.badge_xp || 0), 0)} prefix="+" suffix=" XP." /></span>
           <button className="tab" onClick={dismissSynced}>OK</button>
         </div>
       )}

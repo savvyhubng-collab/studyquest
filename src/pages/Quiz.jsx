@@ -1,6 +1,6 @@
-﻿import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
 import { cacheGet, cacheSet, isNetworkError, queueAdd } from '../lib/offline'
@@ -14,6 +14,7 @@ import { playSound } from '../lib/sound'
 
 export default function Quiz() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { refresh, session } = useAuth()
   const [qs, setQs] = useState(null), [topic, setTopic] = useState(null), [started, setStarted] = useState(false)
   const [i, setI] = useState(0), [answers, setAnswers] = useState({})
@@ -48,17 +49,16 @@ export default function Quiz() {
   }
 
   if (err && !qs) return <p role="alert">{err}</p>
-  if (!qs) return <p>Loading topic…</p>
+  if (!qs) return <p>Loading topicâ€¦</p>
   if (qs.length === 0) return <p>No published questions in this topic yet. <Link to="/">Back to topics</Link></p>
   if (queued) return <div className="card"><h2 className="text-2xl">Saved on your phone</h2><p className="mt-2">You're offline. As soon as you connect, we'll score this quiz.</p><Link to="/" className="btn btn-ghost mt-3 inline-block no-underline">Back to topics</Link></div>
   if (result) return <Results result={result} questions={qs} />
   if (!started) return <TopicIntro topic={topic} questionCount={qs.length} onStart={() => { playSound('submit'); setStarted(true) }} />
 
   const q = qs[i], last = i === qs.length - 1
-  const progress = Object.fromEntries(qs.map((x, n) => [n, Boolean(answers[x.id])]))
   const move = (n) => { playSound('move'); setI(n) }
-  return <AdventureQuiz current={i} total={qs.length} answered={progress} onStep={move} error={err}
-    actions={<><button className="quest-back" disabled={i === 0} onClick={() => move(i - 1)}><ChevronLeft /> Back</button>{last ? <button className="quest-next" disabled={busy} onClick={finish}>{busy ? 'Finishing…' : 'Finish quest'} <ChevronRight /></button> : <button className="quest-next" onClick={() => move(i + 1)}>Next <ChevronRight /></button>}</>}>
+  return <AdventureQuiz current={i} total={qs.length} onExit={() => navigate(topic?.subject_id ? `/practice?s=${topic.subject_id}` : '/practice')} error={err}
+    actions={<>{last ? <button className="quest-next" disabled={busy} onClick={finish}>{busy ? 'Finishingâ€¦' : 'Finish quest'} <ChevronRight /></button> : <button className="quest-next" onClick={() => move(i + 1)}>Next <ChevronRight /></button>}</>}>
     <h1 className="quest-question"><RichText text={q.body} /></h1><QImage q={q} />
     <div className="quest-options">{q.options.map((o) => <button key={o.id} className={'quest-option ' + (answers[q.id] === o.id ? 'selected' : '')} onClick={() => { playSound('select'); setAnswers({ ...answers, [q.id]: o.id }) }}><RichText text={o.text} /></button>)}</div>
   </AdventureQuiz>

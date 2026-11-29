@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
@@ -78,7 +78,7 @@ export default function Settings() {
           </div>
         </fieldset>        <fieldset className="experience-settings">
           <legend>Sound and motion</legend>
-          <div className="setting-switch"><span><b>Background animation</b><small>Move birds, plants, bubbles, stars, and other scenery.</small></span><button type="button" className={f.animations ? 'switch on' : 'switch'} onClick={toggleAnimations} role="switch" aria-checked={f.animations}><i /></button></div>
+          <div className="setting-switch"><span><b>Background animation</b><small>Move scenery and animate XP counters throughout the app.</small></span><button type="button" className={f.animations ? 'switch on' : 'switch'} onClick={toggleAnimations} role="switch" aria-checked={f.animations}><i /></button></div>
           <div className="setting-switch"><span><b>Quiz sound</b><small>Background music and quiz sound effects.</small></span><button type="button" className={f.sound ? 'switch on' : 'switch'} onClick={toggleSound} role="switch" aria-checked={f.sound}><i /></button></div>
           <label className="volume-setting"><span><b>Volume</b><output>{f.volume}%</output></span><input type="range" min="0" max="100" step="5" value={f.volume} onChange={changeVolume} disabled={!f.sound} aria-label="Quiz sound volume" /></label>
         </fieldset>        <label><b>Nickname</b>

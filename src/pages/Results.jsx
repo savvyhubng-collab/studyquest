@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, Check, ChevronDown, ChevronUp, GraduationCap, RotateCcw, Star, Trophy, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import RichText from '../components/RichText'
@@ -6,6 +6,7 @@ import QImage from '../components/QImage'
 import { levelFor, levelStart, titleFor, useAuth, XP_PER_LEVEL } from '../auth'
 import { playSound } from '../lib/sound'
 import { getQuizTheme } from '../lib/quizThemes'
+import CountUp from '../components/CountUp'
 
 export default function Results({ result, questions }) {
   const { session } = useAuth()
@@ -29,11 +30,11 @@ export default function Results({ result, questions }) {
 
     <main className="results-content">
       {l1 > l0 && <div className="result-unlock" role="status"><Trophy /><span><b>Level {l1} reached</b><small>{titleFor(l1)}</small></span></div>}
-      {(result.new_badges || []).map((b) => <div key={b.id} className="result-unlock" role="status"><span className="result-badge-icon">{b.icon}</span><span><small>New badge unlocked</small><b>{b.name}</b></span><strong>+{b.xp} XP</strong></div>)}
+      {(result.new_badges || []).map((b) => <div key={b.id} className="result-unlock" role="status"><span className="result-badge-icon">{b.icon}</span><span><small>New badge unlocked</small><b>{b.name}</b></span><strong><CountUp value={b.xp} prefix="+" suffix=" XP" /></strong></div>)}
       <section className="results-summary">
         <div className="result-counts"><div><i className="correct"><Check /></i><span>Correct answers</span><b>{result.score}</b></div><div><i className="wrong"><X /></i><span>Wrong answers</span><b>{wrong}</b></div></div>
-        <div className="result-xp"><span>XP</span><small>XP earned</small><b>+{gained} XP</b></div>
-        <div className="result-level"><span>Level {l1}</span><div className="bar"><i style={{ width: `${grow ? pct(after, l1) : startPct}%` }} /></div><small>{levelStart(l1 + 1) - after} XP to Level {l1 + 1}</small></div>
+        <div className="result-xp"><span>XP</span><small>XP earned</small><b><CountUp value={gained} prefix="+" suffix=" XP" /></b></div>
+        <div className="result-level"><span>Level {l1}</span><div className="bar"><i style={{ width: `${grow ? pct(after, l1) : startPct}%` }} /></div><small><CountUp value={levelStart(l1 + 1) - after} suffix={` XP to Level ${l1 + 1}`} /></small></div>
       </section>
       <div className="result-message"><Trophy size={22} />{scorePct >= 70 ? 'Great job! The next adventure is waiting.' : 'Keep goingÃ¢â‚¬â€every attempt takes you closer to the castle.'}</div>
       {result.bonus && <p className="result-note">Includes a 20 XP bonus for scoring 70% or more.</p>}

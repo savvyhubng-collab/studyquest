@@ -8,6 +8,7 @@ import { ago } from '../lib/time'
 import { APP_NAME } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import LevelShield from '../components/LevelShield'
+import CountUp from '../components/CountUp'
 
 const heroFiles = import.meta.glob('../assets/hero.*', { eager: true, query: '?url', import: 'default' })
 const heroUrl = Object.values(heroFiles)[0]
@@ -64,7 +65,7 @@ export default function Dashboard() {
           <LevelShield level={level} />
           <div className="xp">
             <b className="display" style={{ fontSize: '1.15rem' }}>{titleFor(level)}</b>
-            <div style={{ fontWeight: 800 }}>{inLevel.toLocaleString()} / {XP_PER_LEVEL.toLocaleString()} XP</div>
+            <div style={{ fontWeight: 800 }}><CountUp value={inLevel} /> / {XP_PER_LEVEL.toLocaleString()} XP</div>
             <div className="bar mt-1"><i style={{ width: `${(inLevel / XP_PER_LEVEL) * 100}%` }} /></div>
           </div>
           <div className="streak">
@@ -75,7 +76,7 @@ export default function Dashboard() {
         <div className="points">
           <Trophy size={26} color="#ffc233" fill="#ffc233" />
           <small style={{ fontWeight: 700 }}>Total Points</small>
-          <b>{xp.toLocaleString()}</b>
+          <b><CountUp value={xp} /></b>
         </div>
       </section>
 
@@ -108,7 +109,7 @@ export default function Dashboard() {
               <div key={n} className="row">
                 <Icon size={26} color={color} fill={a.kind === 'badge' ? color : 'none'} />
                 <div className="grow"><div style={{ fontWeight: 700 }}>{a.title}</div><small>{ago(a.created_at)}</small></div>
-                {a.xp > 0 && <span className="xp-plus">+{a.xp} XP</span>}
+                {a.xp > 0 && <span className="xp-plus"><CountUp value={a.xp} prefix="+" suffix=" XP" /></span>}
               </div>
             )
           })}
@@ -121,7 +122,7 @@ export default function Dashboard() {
               <span className={'pos p' + r.pos}>{r.pos}</span>
               <Avatar id={r.avatar} name={r.display_name} size={36} />
               <div className="grow" style={{ fontWeight: r.is_me ? 800 : 700 }}>{r.is_me ? `You (${r.display_name})` : r.display_name}</div>
-              <span className="pts">{r.total_xp.toLocaleString()} pts</span>
+              <span className="pts"><CountUp value={r.total_xp} suffix=" pts" /></span>
             </div>
           ))}
           {d && !hasMe && <p className="mt-2">Finish a quiz to join the leaderboard.</p>}

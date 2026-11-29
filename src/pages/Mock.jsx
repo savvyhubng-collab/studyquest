@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
 import RichText from '../components/RichText'
@@ -12,6 +12,7 @@ const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 
 
 export default function Mock() {
   const { subject, level } = useParams(), { refresh } = useAuth()
+  const navigate = useNavigate()
   const [exam, setExam] = useState(null), [i, setI] = useState(0), [answers, setAnswers] = useState({}), [left, setLeft] = useState(0)
   const [result, setResult] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const endAt = useRef(0), sending = useRef(false)
@@ -21,11 +22,10 @@ export default function Mock() {
   if (result) return <Results result={result} questions={exam.questions} />
   if (!exam) return <div className="card"><h2 className="text-2xl">Mock exam, {level}</h2><p className="mt-2">Up to 20 mixed questions. You get 1 minute per question, and the exam submits automatically when time runs out. Score 70% or more for a 20 XP bonus.</p>{!navigator.onLine && <p className="mt-2" role="alert">Mock exams need an internet connection.</p>}{err && <p className="mt-2" role="alert">{err}</p>}<div className="mt-3 flex gap-2"><button className="btn" onClick={start} disabled={busy || !navigator.onLine}>Begin adventure</button><Link to="/" className="btn btn-ghost no-underline">Back</Link></div></div>
   const qs = exam.questions, q = qs[i], answered = Object.keys(answers).length
-  const progress = Object.fromEntries(qs.map((x, n) => [n, Boolean(answers[x.id])]))
   const move = (n) => { playSound('move'); setI(n) }
   function confirmSubmit() { const open = qs.length - answered; if (open === 0 || window.confirm(`${open} question${open > 1 ? 's' : ''} unanswered. Submit anyway?`)) submit() }
-  return <AdventureQuiz current={i} total={qs.length} answered={progress} onStep={move} timer={{ text: fmt(left), low: left <= 60 }} error={err}
-    actions={<><button className="quest-back" disabled={i === 0} onClick={() => move(i - 1)}><ChevronLeft /> Back</button>{i < qs.length - 1 && <button className="quest-next" onClick={() => move(i + 1)}>Next <ChevronRight /></button>}<button className="quest-submit" disabled={busy} onClick={confirmSubmit}>{busy ? 'Submitting…' : 'Submit exam'}</button></>}>
+  return <AdventureQuiz current={i} total={qs.length} onExit={() => navigate(`/practice?s=${subject}`)} timer={{ text: fmt(left), low: left <= 60 }} error={err}
+    actions={<>{i < qs.length - 1 && <button className="quest-next" onClick={() => move(i + 1)}>Next <ChevronRight /></button>}<button className="quest-submit" disabled={busy} onClick={confirmSubmit}>{busy ? 'SubmittingÃ¢â‚¬Â¦' : 'Submit exam'}</button></>}>
     <h1 className="quest-question"><RichText text={q.body} /></h1><QImage q={q} />
     <div className="quest-options">{q.options.map((o) => <button key={o.id} className={'quest-option ' + (answers[q.id] === o.id ? 'selected' : '')} onClick={() => { playSound('select'); setAnswers({ ...answers, [q.id]: o.id }) }}><RichText text={o.text} /></button>)}</div>
   </AdventureQuiz>
