@@ -6,7 +6,7 @@ import { AVATARS, CLASS_LEVELS } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import { usernameOf } from '../lib/login'
 import { getQuizTheme, QUIZ_THEMES, saveQuizTheme } from '../lib/quizThemes'
-import { animationsEnabled, dailyQuestionGoal, practiceFeedbackEnabled, setAnimationsEnabled, setDailyQuestionGoal, setPracticeFeedbackEnabled } from '../lib/preferences'
+import { animationsEnabled, dailyQuestionGoal, highContrastEnabled, practiceFeedbackEnabled, readAloudEnabled, setAnimationsEnabled, setDailyQuestionGoal, setHighContrastEnabled, setPracticeFeedbackEnabled, setReadAloudEnabled, setTextSize, textSize } from '../lib/preferences'
 import { setSoundMuted, setSoundVolume, soundMuted, soundVolume } from '../lib/sound'
 
 export default function Settings() {
@@ -20,7 +20,7 @@ export default function Settings() {
     supabase.from('schools').select('id,name,state').eq('active', true).order('name').then(({ data }) => setSchools(data || []))
   }, [])
   useEffect(() => {
-    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), feedback: practiceFeedbackEnabled(), daily_goal: dailyQuestionGoal(), sound: !soundMuted(), volume: soundVolume() })
+    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), feedback: practiceFeedbackEnabled(), daily_goal: dailyQuestionGoal(), sound: !soundMuted(), volume: soundVolume(), text_size: textSize(), high_contrast: highContrastEnabled(), read_aloud: readAloudEnabled() })
   }, [profile, session?.user?.id])
 
   if (!f) return <p>LoadingÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</p>
@@ -51,6 +51,21 @@ export default function Settings() {
     setF({ ...f, volume: next, sound: next > 0 ? true : f.sound })
     setSoundVolume(next)
     if (next > 0 && !f.sound) setSoundMuted(false)
+  }
+  function changeTextSize(e) {
+    const next = e.target.value
+    setF({ ...f, text_size: next })
+    setTextSize(next)
+  }
+  function toggleContrast() {
+    const next = !f.high_contrast
+    setF({ ...f, high_contrast: next })
+    setHighContrastEnabled(next)
+  }
+  function toggleReadAloud() {
+    const next = !f.read_aloud
+    setF({ ...f, read_aloud: next })
+    setReadAloudEnabled(next)
   }
   async function save(e) {
     e.preventDefault(); setBusy(true); setMsg('')
@@ -91,7 +106,14 @@ export default function Settings() {
           <div className="setting-switch"><span><b>Background animation</b><small>Move scenery and animate XP counters throughout the app.</small></span><button type="button" className={f.animations ? 'switch on' : 'switch'} onClick={toggleAnimations} role="switch" aria-checked={f.animations}><i /></button></div><div className="setting-switch"><span><b>Learning feedback</b><small>Show the correct answer and explanation after each practice question. Turn off for challenge mode.</small></span><button type="button" className={f.feedback ? 'switch on' : 'switch'} onClick={toggleFeedback} role="switch" aria-checked={f.feedback}><i /></button></div><label className="daily-goal-setting"><span><b>Daily question goal</b><small>Choose a realistic target you can complete consistently.</small></span><select className="field" value={f.daily_goal} onChange={changeDailyGoal} aria-label="Daily question goal">{[5, 10, 20, 30].map((goal) => <option key={goal} value={goal}>{goal} questions</option>)}</select></label>
           <div className="setting-switch"><span><b>Quiz sound</b><small>Background music and quiz sound effects.</small></span><button type="button" className={f.sound ? 'switch on' : 'switch'} onClick={toggleSound} role="switch" aria-checked={f.sound}><i /></button></div>
           <label className="volume-setting"><span><b>Volume</b><output>{f.volume}%</output></span><input type="range" min="0" max="100" step="5" value={f.volume} onChange={changeVolume} disabled={!f.sound} aria-label="Quiz sound volume" /></label>
-        </fieldset>        <label><b>Nickname</b>
+        </fieldset>
+        <fieldset className="experience-settings">
+          <legend>Accessibility</legend>
+          <label className="daily-goal-setting"><span><b>Text size</b><small>Increase text throughout StudyQuest.</small></span><select className="field" value={f.text_size} onChange={changeTextSize} aria-label="Text size"><option value="normal">Normal</option><option value="large">Large</option><option value="extra-large">Extra large</option></select></label>
+          <div className="setting-switch"><span><b>High contrast</b><small>Use stronger borders, colours and focus indicators.</small></span><button type="button" className={f.high_contrast ? 'switch on' : 'switch'} onClick={toggleContrast} role="switch" aria-checked={f.high_contrast} aria-label="High contrast"><i /></button></div>
+          <div className="setting-switch"><span><b>Read quiz questions automatically</b><small>Uses your device voice to read the passage, question and options. A manual read button remains available.</small></span><button type="button" className={f.read_aloud ? 'switch on' : 'switch'} onClick={toggleReadAloud} role="switch" aria-checked={f.read_aloud} aria-label="Read quiz questions automatically"><i /></button></div>
+        </fieldset>
+        <label><b>Nickname</b>
           <input className="field" value={f.display_name} maxLength={20} required onChange={set('display_name')} />
         </label>
         <small>Everyone can see your nickname on the leaderboard. Don't use your full name.</small>

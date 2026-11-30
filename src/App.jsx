@@ -15,11 +15,13 @@ import Mistakes from './pages/Mistakes'
 import LearningPath from './pages/LearningPath'
 import DailyPlan from './pages/DailyPlan'
 import StudyTools from './pages/StudyTools'
+import Readiness from './pages/Readiness'
 import PlayNow from './pages/PlayNow'
 import Admin from './pages/Admin'
 import ThemeMotion from './components/ThemeMotion'
 import { getQuizTheme } from './lib/quizThemes'
 import CountUp from './components/CountUp'
+import { animationsEnabled, highContrastEnabled, textSize } from './lib/preferences'
 
 function useOnline() {
   const [on, setOn] = useState(navigator.onLine)
@@ -50,12 +52,23 @@ export default function App() {
   const online = useOnline()
   const { pathname } = useLocation()
   const [quizTheme, setQuizTheme] = useState(() => getQuizTheme(session?.user?.id))
+  const accessibilityClasses = () => `text-${textSize()}${highContrastEnabled() ? ' high-contrast' : ''}${animationsEnabled() ? '' : ' animations-off'}`
+  const [accessibilityClass, setAccessibilityClass] = useState(accessibilityClasses)
   useEffect(() => {
     const syncTheme = () => setQuizTheme(getQuizTheme(session?.user?.id))
     syncTheme()
     window.addEventListener('quiz-theme-change', syncTheme)
     return () => window.removeEventListener('quiz-theme-change', syncTheme)
   }, [session?.user?.id])
+  useEffect(() => {
+    const syncAccessibility = () => setAccessibilityClass(accessibilityClasses())
+    window.addEventListener('sq:accessibility-change', syncAccessibility)
+    window.addEventListener('sq:animation-change', syncAccessibility)
+    return () => { window.removeEventListener('sq:accessibility-change', syncAccessibility); window.removeEventListener('sq:animation-change', syncAccessibility) }
+  }, [])
+  useEffect(() => {
+    requestAnimationFrame(() => document.getElementById('main-content')?.focus({ preventScroll: true }))
+  }, [pathname])
   if (session === undefined) return <div className="page">LoadingÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</div>
   if (!session) return <div className="page"><Auth /></div>
 
@@ -65,7 +78,9 @@ export default function App() {
   const focus = /^\/(quiz|mock)\//.test(pathname)
   const wide = pathname.startsWith('/admin')
   return (
-    <div className={'shell ' + (wide ? 'wide ' : '') + (focus ? 'focus ' : '') + (!staff ? `app-world world-${quizTheme.id}` : '')} style={!staff ? { '--app-world-bg': `url(${quizTheme.image})` } : undefined}>      {!online && (
+    <div className={'shell ' + accessibilityClass + ' ' + (wide ? 'wide ' : '') + (focus ? 'focus ' : '') + (!staff ? `app-world world-${quizTheme.id}` : '')} style={!staff ? { '--app-world-bg': `url(${quizTheme.image})` } : undefined}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
+      {!online && (
         <div className="card mb-3" role="status" style={{ background: 'var(--color-hi)' }}>
           You're offline. Saved topics still work, and quizzes are scored when you reconnect.
         </div>
@@ -77,7 +92,7 @@ export default function App() {
         </div>
       )}
       {!focus && !staff && <ThemeMotion theme={quizTheme.id} />}
-      <main className={!wide && !focus ? 'student-world-content' : undefined}>
+      <main id="main-content" tabIndex="-1" className={!wide && !focus ? 'student-world-content' : undefined}>
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/practice" element={<Practice />} />
@@ -91,6 +106,7 @@ export default function App() {
         <Route path="/learning-path" element={<LearningPath />} />
         <Route path="/daily-plan" element={<DailyPlan />} />
         <Route path="/study-tools" element={<StudyTools />} />
+        <Route path="/readiness" element={<Readiness />} />
         <Route path="/play" element={<PlayNow />} />
         <Route path="/admin/*" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" />} />

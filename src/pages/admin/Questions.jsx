@@ -83,9 +83,12 @@ export default function Questions({ onChange, search = '' }) {
     if (q.image_url && !q.image_alt.trim()) return setErr('Describe the picture so students using screen readers can follow.')
     setSaving(true)
     const options = activeIds.map((id, n) => ({ id, text: q.opts[n].trim() }))
-    const correct = q.question_type === 'matching' ? ids.map((id, n) => id + '=' + (n + 1)).join(',') : q.question_type === 'multiple_select' ? q.correct.split(',').filter(Boolean).sort().join(',') : q.correct
-    if (q.question_type === 'matching' && q.matches.some((x) => !x.trim())) return setErr('Fill in all four matching answers.')
-    const content = { match_choices: q.question_type === 'matching' ? q.matches.map((text, n) => ({ id: String(n + 1), text: text.trim() })) : [], passage_text: q.passage_text.trim() || null, passage_group: q.passage_text.trim() ? (q.passage_group.trim() || null) : null }
+    const pairType = ['matching', 'image_labeling'].includes(q.question_type)
+    const correct = pairType ? ids.map((id, n) => id + '=' + (n + 1)).join(',') : ['multiple_select', 'ordering'].includes(q.question_type) ? q.correct.split(',').map((x) => x.trim()).filter(Boolean).join(',') : q.correct
+    if (pairType && q.matches.some((x) => !x.trim())) { setSaving(false); return setErr('Fill in all four matching labels.') }
+    if (q.question_type === 'image_labeling' && !q.image_url) { setSaving(false); return setErr('Add the diagram or picture students will label.') }
+    if (q.question_type === 'ordering' && new Set(correct.split(',')).size !== activeIds.length) { setSaving(false); return setErr('The correct order must contain every option ID once.') }
+    const content = { match_choices: pairType ? q.matches.map((text, n) => ({ id: String(n + 1), text: text.trim() })) : [], passage_text: q.passage_text.trim() || null, passage_group: q.passage_text.trim() ? (q.passage_group.trim() || null) : null }
     const pic = { image_url: q.image_url || null, image_alt: q.image_alt.trim() || null }
     let id = editing
     if (id) {
@@ -149,6 +152,8 @@ export default function Questions({ onChange, search = '' }) {
           <option value="fill_blank">Fill in the blank</option>
           <option value="numeric">Numeric answer</option>
           <option value="matching">Matching pairs</option>
+          <option value="ordering">Ordering and sequencing</option>
+          <option value="image_labeling">Image labelling</option>
         </select>
         <textarea className="field" rows={3} placeholder="Question" value={q.body} onChange={(e) => setQ({ ...q, body: e.target.value })} />
         <details className="passage-editor">
@@ -165,7 +170,7 @@ export default function Questions({ onChange, search = '' }) {
           {q.image_url && <button type="button" className="tab" onClick={() => setQ({ ...q, image_url: '', image_alt: '' })}>Remove picture</button>}
         </div>
         {q.image_url && <input className="field" placeholder="Describe the picture for screen readers" value={q.image_alt} onChange={(e) => setQ({ ...q, image_alt: e.target.value })} />}
-        {q.question_type === 'matching' ? <fieldset className="matching-editor"><legend>Matching pairs</legend>
+        {['matching', 'image_labeling'].includes(q.question_type) ? <fieldset className="matching-editor"><legend>{q.question_type === 'image_labeling' ? 'Image markers and labels' : 'Matching pairs'}</legend>
           {ids.map((id, n) => <div className="matching-editor-row" key={id}>
             <input className="field" placeholder={`Prompt ${n + 1}`} value={q.opts[n]} onChange={(e) => setQ({ ...q, opts: q.opts.map((o, k) => k === n ? e.target.value : o) })} />
             <span>matches</span>
@@ -176,7 +181,7 @@ export default function Questions({ onChange, search = '' }) {
             readOnly={q.question_type === 'true_false'}
             onChange={(e) => setQ({ ...q, opts: q.opts.map((o, k) => (k === n ? e.target.value : o)) })} />
         ))}
-        {q.question_type === 'matching' ? null : q.question_type === 'multiple_select' ? <fieldset className="card correct-options"><legend>Correct options (choose all that apply)</legend>
+        {['matching', 'image_labeling'].includes(q.question_type) ? null : q.question_type === 'ordering' ? <label>Correct order (option IDs separated by commas)<input className="field" placeholder="a,c,b,d" value={q.correct} onChange={(e) => setQ({ ...q, correct: e.target.value.toLowerCase() })} /></label> : q.question_type === 'multiple_select' ? <fieldset className="card correct-options"><legend>Correct options (choose all that apply)</legend>
           {ids.map((id) => <label key={id}><input type="checkbox" checked={q.correct.split(',').includes(id)} onChange={() => toggleCorrect(id)} /> Option {id.toUpperCase()}</label>)}
         </fieldset> : ['fill_blank', 'numeric'].includes(q.question_type) ? <>
           <input className="field" type={q.question_type === 'numeric' ? 'number' : 'text'} step="any" placeholder="Correct answer" value={q.correct} onChange={(e) => setQ({ ...q, correct: e.target.value })} />

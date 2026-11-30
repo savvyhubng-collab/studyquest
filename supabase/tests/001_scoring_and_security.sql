@@ -1,0 +1,24 @@
+-- Run after schema.sql and migrations 002 through 016. Read-only; fails fast.
+do $$
+begin
+  if to_regprocedure('public._score(uuid,uuid,jsonb,boolean,boolean)') is null then raise exception '_score function is missing'; end if;
+  if to_regprocedure('public.check_practice_answer(uuid,text)') is null then raise exception 'practice feedback function is missing'; end if;
+  if to_regprocedure('public.my_exam_readiness()') is null then raise exception 'exam readiness function is missing'; end if;
+  if to_regprocedure('public.get_quiz(uuid,integer)') is null then raise exception 'quiz delivery function is missing'; end if;
+end $$;
+do $$
+declare definition text;
+begin
+  select pg_get_functiondef('public._score(uuid,uuid,jsonb,boolean,boolean)'::regprocedure) into definition;
+  if definition not like '%numeric_tolerance%' then raise exception '_score does not support numeric tolerance'; end if;
+  if definition not like '%fill_blank%' then raise exception '_score does not normalize fill-in answers'; end if;
+  if definition not like '%c_cap constant int := 200%' then raise exception 'daily XP cap is not 200'; end if;
+end $$;
+do $$
+begin
+  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='questions' and column_name='question_type') then raise exception 'questions.question_type is missing'; end if;
+  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='question_answers' and column_name='numeric_tolerance') then raise exception 'numeric_tolerance is missing'; end if;
+  if not exists(select 1 from pg_constraint where conname='questions_question_type_check' and pg_get_constraintdef(oid) like '%image_labeling%') then raise exception 'complete question types are missing'; end if;
+  if has_table_privilege('anon','public.question_answers','select') then raise exception 'anon must never read answer keys'; end if;
+end $$;
+select 'StudyQuest SQL smoke tests passed' as result;

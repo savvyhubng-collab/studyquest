@@ -47,7 +47,7 @@ export default function ImportCsv() {
   return (
     <div className="card grid gap-3">
       <h3 className="text-xl">Import questions from CSV</h3>
-      <p>Question columns: subject, class_level, term, topic, question, option_a to option_d, correct (A to D), explanation and status. For the lesson shown before a quiz, add optional topic_summary, learning_objectives and key_points. Separate multiple objectives or key points with a | character. You may repeat the same topic notes on every question row. Optional image_url and image_alt still apply to question pictures. Maths works with $...$.</p>
+      <p>Choose a question_type: single, true_false, multiple_select, fill_blank, numeric, matching, ordering or image_labeling. Use option_a to option_d for choices or prompts. Separate multiple correct IDs and ordered IDs with |. Matching and image-labelling rows use match_a to match_d; image labelling also requires image_url. Fill-in answers use acceptable_answers separated by |, and numeric questions may set numeric_tolerance. Passage columns group comprehension questions.</p>
       <div className="flex flex-wrap gap-2">
         <button className="btn btn-ghost" onClick={template}>Download template</button>
         <input type="file" accept=".csv,text/csv" onChange={pick} className="field" style={{ width: 'auto' }} aria-label="CSV file" />
@@ -59,7 +59,8 @@ export default function ImportCsv() {
           {errors.length > 20 && <li>â€¦and {errors.length - 20} more</li>}
         </ul>
       )}
-      {rows.length > 0 && <button className="btn" disabled={busy} onClick={run}>Import {rows.length} questions</button>}
+      {rows.length > 0 && <div className="csv-preview"><h4>Import preview</h4>{rows.slice(0, 5).map((row, index) => <div key={index}><span>{row.question_type}</span><b>{row.question}</b><small>{row.subject} · {row.class_level} · {row.topic}</small></div>)}{rows.length > 5 && <small>And {rows.length - 5} more valid rows…</small>}</div>}
+      {rows.length > 0 && <button className="btn" disabled={busy || errors.length > 0} onClick={run}>Import {rows.length} questions</button>}
       {out && <p role="status">{out}</p>}
     </div>
   )

@@ -24,8 +24,8 @@ export default function AdventureQuiz({ current, total, timer, onExit, children,
         <SoundToggle theme={theme.id} />
       </div>
     </header>
-    <main className="quest-panel">
-      <div className="quest-counter">Question {current + 1} of {total}</div>
+    <main className="quest-panel" aria-labelledby="quiz-progress">
+      <div id="quiz-progress" className="quest-counter" aria-live="polite">Question {current + 1} of {total}</div>
       {children}
       {error && <p className="quest-error" role="alert">{error}</p>}
       <div className="quest-actions">{actions}</div>

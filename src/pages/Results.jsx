@@ -16,6 +16,11 @@ function matchingRows(question, value) {
   }))
 }
 
+function orderedText(question, value) {
+  const byId = Object.fromEntries((question.options || []).map((option) => [option.id, option.text]))
+  return (value || '').split(',').filter(Boolean).map((id) => byId[id] || id).join(' → ') || 'No answer'
+}
+
 export default function Results({ result, questions }) {
   const { session } = useAuth()
   const theme = getQuizTheme(session?.user?.id)
@@ -53,7 +58,7 @@ export default function Results({ result, questions }) {
         <span>{showReview ? 'Hide answer review' : 'View more: correct & wrong answers'}</span>{showReview ? <ChevronUp /> : <ChevronDown />}
       </button>
       {showReview && <section className="results-review"><div className="results-review-head"><h2>Answer review</h2><p>Green shows the correct option. Red shows the option you selected incorrectly.</p></div>
-        {result.review.map((r, n) => { const q = byId[r.question_id]; return <article key={r.question_id} className="result-question"><span className="result-number">{n + 1}</span><b><RichText text={q.body} /></b><QImage q={q} />{q.question_type === 'matching' ? <div className={'matching-review ' + (r.is_correct ? 'right' : 'wrong')}>{matchingRows(q, r.selected_id).map((row, i) => <div key={i}><span>{row.prompt}</span><b>{row.answer}</b></div>)}</div> : ['fill_blank', 'numeric'].includes(q.question_type) ? <div className={'typed-review ' + (r.is_correct ? 'right' : 'wrong')}><span>Your answer: {r.selected_id || 'No answer'}</span><b>Correct answer: {r.correct_id}</b></div> : q.options.map((o) => <div key={o.id} className={'opt ' + ((r.correct_id || '').split(',').includes(o.id) ? 'right' : (r.selected_id || '').split(',').includes(o.id) ? 'wrong' : '')}><RichText text={o.text} /></div>)}{r.explanation && <p className="result-explanation"><RichText text={r.explanation} /></p>}</article> })}
+        {result.review.map((r, n) => { const q = byId[r.question_id]; return <article key={r.question_id} className="result-question"><span className="result-number">{n + 1}</span><b><RichText text={q.body} /></b><QImage q={q} />{['matching', 'image_labeling'].includes(q.question_type) ? <div className={'matching-review ' + (r.is_correct ? 'right' : 'wrong')}>{matchingRows(q, r.selected_id).map((row, i) => <div key={i}><span>{row.prompt}</span><b>{row.answer}</b></div>)}</div> : q.question_type === 'ordering' ? <div className={'typed-review ' + (r.is_correct ? 'right' : 'wrong')}><span>Your order: {orderedText(q, r.selected_id)}</span><b>Correct order: {orderedText(q, r.correct_id)}</b></div> : ['fill_blank', 'numeric'].includes(q.question_type) ? <div className={'typed-review ' + (r.is_correct ? 'right' : 'wrong')}><span>Your answer: {r.selected_id || 'No answer'}</span><b>Correct answer: {r.correct_id}</b></div> : q.options.map((o) => <div key={o.id} className={'opt ' + ((r.correct_id || '').split(',').includes(o.id) ? 'right' : (r.selected_id || '').split(',').includes(o.id) ? 'wrong' : '')}><RichText text={o.text} /></div>)}{r.explanation && <p className="result-explanation"><RichText text={r.explanation} /></p>}</article> })}
       </section>}
       <div className="results-actions"><button onClick={() => location.reload()}><RotateCcw />Try again</button><Link to="/">Continue<ArrowRight /></Link></div>
     </main>

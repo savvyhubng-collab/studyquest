@@ -137,7 +137,7 @@ export default function Review({ onChange }) {
           </div>
           <h3 className="mt-1 text-xl"><RichText text={x.body} /></h3>
           <QImage q={x} />
-          {x.question_type === 'matching' ? <div className="option-preview">{(x.options || []).map((o, n) => <div className="opt right" key={o.id}><b>{o.text}</b> → {x.match_choices?.[n]?.text}</div>)}</div> : ['fill_blank', 'numeric'].includes(x.question_type) ? <div className="option-preview">
+          {['matching', 'image_labeling'].includes(x.question_type) ? <div className="option-preview">{(x.options || []).map((o, n) => <div className="opt right" key={o.id}><b>{o.text}</b> → {x.match_choices?.[n]?.text}</div>)}</div> : x.question_type === 'ordering' ? <div className="option-preview">{(x.correct_id || '').split(',').map((id, n) => { const option = (x.options || []).find((o) => o.id === id); return <div className="opt right" key={id}><b>{n + 1}.</b> {option?.text || id}</div> })}</div> : ['fill_blank', 'numeric'].includes(x.question_type) ? <div className="option-preview">
             <div className="opt right"><b>Correct answer:</b> {x.correct_id}</div>
             {x.question_type === 'fill_blank' && (x.acceptable_answers || []).length > 1 && <div className="opt"><b>Accepted variants:</b> {x.acceptable_answers.join(', ')}</div>}
             {x.question_type === 'numeric' && <div className="opt"><b>Tolerance:</b> ±{x.numeric_tolerance || 0}</div>}

@@ -90,6 +90,9 @@ export default function Dashboard() {
         <Link to="/learning-path" className="learning-shortcut no-underline">
           <span><Compass size={23} /><span><b>My Learning Path</b><small>See what to learn next</small></span></span><ArrowRight size={20} />
         </Link>
+        <Link to="/readiness" className="learning-shortcut readiness no-underline">
+          <span><BarChart3 size={23} /><span><b>Exam Readiness</b><small>Accuracy, mastery and weak topics</small></span></span><ArrowRight size={20} />
+        </Link>
         <Link to="/mistakes" className="mistake-shortcut no-underline">
           <span><RefreshCw size={23} /><span><b>Review my mistakes</b><small>Turn difficult questions into strengths</small></span></span><ArrowRight size={20} />
         </Link>

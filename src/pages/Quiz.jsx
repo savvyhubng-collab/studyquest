@@ -5,12 +5,13 @@ import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
 import { cacheGet, cacheSet, isNetworkError, queueAdd } from '../lib/offline'
 import { imgSave } from '../lib/imgcache'
-import { practiceFeedbackEnabled } from '../lib/preferences'
+import { practiceFeedbackEnabled, readAloudEnabled } from '../lib/preferences'
 import RichText from '../components/RichText'
 import QImage from '../components/QImage'
 import AdventureQuiz from '../components/AdventureQuiz'
 import TopicIntro from '../components/TopicIntro'
 import BookmarkButton from '../components/BookmarkButton'
+import ReadAloudButton from '../components/ReadAloudButton'
 import Results from './Results'
 import { playSound } from '../lib/sound'
 
@@ -39,8 +40,11 @@ export default function Quiz() {
     topicInfo = topicInfo ?? cacheGet('topic:' + id)
     if (!pool) return setErr('This topic is not saved for offline use. Open it once while online, or save it for offline use on the Practice page.')
     setTopic(topicInfo || { id, title: 'Topic overview' })
-    setQs([...pool].sort(() => Math.random() - 0.5).slice(0, 10).map((q) => ({ ...q, match_choices: q.question_type === 'matching' ? [...(q.match_choices || [])].sort(() => Math.random() - 0.5) : q.match_choices })))
+    setQs([...pool].sort(() => Math.random() - 0.5).slice(0, 10).map((q) => ({ ...q, match_choices: ['matching', 'image_labeling'].includes(q.question_type) ? [...(q.match_choices || [])].sort(() => Math.random() - 0.5) : q.match_choices })))
   })() }, [id])
+  useEffect(() => {
+    if (started) requestAnimationFrame(() => document.getElementById('current-question')?.focus({ preventScroll: true }))
+  }, [i, started])
 
   async function checkAnswer(question, selectedId) {
     if (!learningMode || !navigator.onLine) return
@@ -73,6 +77,12 @@ export default function Quiz() {
     setAnswers((current) => ({ ...current, [question.id]: value }))
   }
 
+  function chooseOrder(question, optionId) {
+    const order = (answers[question.id] || '').split(',').filter(Boolean)
+    const next = order.includes(optionId) ? order.filter((id) => id !== optionId) : [...order, optionId]
+    setAnswers((current) => ({ ...current, [question.id]: next.join(',') }))
+  }
+
   async function finish() {
     playSound('submit'); setBusy(true)
     const payload = qs.map((q) => ({ question_id: q.id, selected_id: answers[q.id] || null }))
@@ -92,16 +102,17 @@ export default function Quiz() {
 
   const q = qs[i], last = i === qs.length - 1, currentFeedback = feedback[q.id]
   const move = (next) => { playSound('move'); setErr(''); setI(next) }
-  const answerComplete = q.question_type !== 'matching' || (answers[q.id] || '').split(',').filter(Boolean).length === q.options.length
+  const structured = ['matching', 'image_labeling', 'ordering'].includes(q.question_type)
+  const answerComplete = !structured || (answers[q.id] || '').split(',').filter(Boolean).length === q.options.length
   const canContinue = Boolean(answers[q.id]) && answerComplete && !checking && (!learningMode || !navigator.onLine || Boolean(currentFeedback))
   return <AdventureQuiz current={i} total={qs.length} onExit={() => navigate(topic?.subject_id ? `/practice?s=${topic.subject_id}` : '/practice')} error={err}
     actions={<>{last
       ? <button className="quest-next" disabled={busy || !canContinue} onClick={finish}>{busy ? 'Finishingâ€¦' : 'Finish quest'} <ChevronRight /></button>
       : <button className="quest-next" disabled={!canContinue} onClick={() => move(i + 1)}>Next <ChevronRight /></button>}</>}>
     {q.passage_text && <section className="quiz-passage"><small>{q.passage_group ? 'Passage · ' + q.passage_group : 'Read the passage'}</small><RichText text={q.passage_text} /></section>}
-    <h1 className="quest-question"><RichText text={q.body} /></h1><div className="quest-question-tools"><BookmarkButton questionId={q.id} compact /></div><QImage q={q} />
+    <h1 id="current-question" tabIndex="-1" aria-describedby="quiz-progress" className="quest-question"><RichText text={q.body} /></h1><div className="quest-question-tools"><ReadAloudButton question={q} auto={readAloudEnabled()} /><BookmarkButton questionId={q.id} compact /></div><QImage q={q} />
     {q.question_type === 'multiple_select' && <p className="multi-instruction">Choose all correct answers, then check your answer.</p>}
-    {q.question_type === 'matching' ? <div className="matching-question">
+    {['matching', 'image_labeling'].includes(q.question_type) ? <div className="matching-question">
       {q.options.map((prompt) => {
         const pairs = Object.fromEntries((answers[q.id] || '').split(',').filter(Boolean).map((pair) => pair.split('=')))
         return <label key={prompt.id}><span><RichText text={prompt.text} /></span><select className="field" value={pairs[prompt.id] || ''} disabled={Boolean(currentFeedback) || checking} onChange={(e) => chooseMatch(q, prompt.id, e.target.value)}>
@@ -109,7 +120,7 @@ export default function Quiz() {
           {(q.match_choices || []).map((choice) => <option key={choice.id} value={choice.id}>{choice.text}</option>)}
         </select></label>
       })}
-    </div> : ['fill_blank', 'numeric'].includes(q.question_type) ? <div className="typed-answer">
+    </div> : q.question_type === 'ordering' ? <div className="ordering-question"><p>Select each step in the correct order.</p>{q.options.map((option) => { const order = (answers[q.id] || '').split(',').filter(Boolean); const position = order.indexOf(option.id); return <button type="button" key={option.id} disabled={Boolean(currentFeedback) || checking} className={'quest-option' + (position >= 0 ? ' selected' : '')} onClick={() => chooseOrder(q, option.id)}><span className="order-number">{position >= 0 ? position + 1 : '–'}</span><RichText text={option.text} /></button> })}</div> : ['fill_blank', 'numeric'].includes(q.question_type) ? <div className="typed-answer">
       <label htmlFor={'answer-' + q.id}>{q.question_type === 'numeric' ? 'Enter your number' : 'Type your answer'}</label>
       <input id={'answer-' + q.id} type={q.question_type === 'numeric' ? 'number' : 'text'} step="any" inputMode={q.question_type === 'numeric' ? 'decimal' : 'text'}
         value={answers[q.id] || ''} disabled={Boolean(currentFeedback) || checking}
@@ -120,11 +131,11 @@ export default function Quiz() {
       const selected = selectedIds.includes(option.id)
       const correct = correctIds.includes(option.id)
       const wrong = selected && currentFeedback && !correct
-      return <button key={option.id} disabled={Boolean(currentFeedback) || checking} className={`quest-option${selected ? ' selected' : ''}${correct ? ' answer-correct' : ''}${wrong ? ' answer-wrong' : ''}`} onClick={() => choose(q, option.id)}>
+      return <button key={option.id} aria-pressed={selected} disabled={Boolean(currentFeedback) || checking} className={`quest-option${selected ? ' selected' : ''}${correct ? ' answer-correct' : ''}${wrong ? ' answer-wrong' : ''}`} onClick={() => choose(q, option.id)}>
         {correct && <CheckCircle2 size={21} />}{wrong && <XCircle size={21} />}<RichText text={option.text} />
       </button>
     })}</div>}
-    {['multiple_select', 'fill_blank', 'numeric', 'matching'].includes(q.question_type) && learningMode && navigator.onLine && !currentFeedback &&
+    {['multiple_select', 'fill_blank', 'numeric', 'matching', 'ordering', 'image_labeling'].includes(q.question_type) && learningMode && navigator.onLine && !currentFeedback &&
       <button type="button" className="btn check-multiple" disabled={!answers[q.id] || !answerComplete || checking} onClick={() => checkAnswer(q, answers[q.id])}>{checking ? 'Checking…' : 'Check answer'}</button>}
     {currentFeedback && <div className={`answer-feedback ${currentFeedback.is_correct ? 'correct' : 'wrong'}`} role="status">
       <b>{currentFeedback.is_correct ? 'Correct!' : 'Not quite.'}</b>
