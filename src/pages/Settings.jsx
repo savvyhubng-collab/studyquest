@@ -6,7 +6,7 @@ import { AVATARS, CLASS_LEVELS } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import { usernameOf } from '../lib/login'
 import { getQuizTheme, QUIZ_THEMES, saveQuizTheme } from '../lib/quizThemes'
-import { animationsEnabled, setAnimationsEnabled } from '../lib/preferences'
+import { animationsEnabled, dailyQuestionGoal, practiceFeedbackEnabled, setAnimationsEnabled, setDailyQuestionGoal, setPracticeFeedbackEnabled } from '../lib/preferences'
 import { setSoundMuted, setSoundVolume, soundMuted, soundVolume } from '../lib/sound'
 
 export default function Settings() {
@@ -20,10 +20,10 @@ export default function Settings() {
     supabase.from('schools').select('id,name,state').eq('active', true).order('name').then(({ data }) => setSchools(data || []))
   }, [])
   useEffect(() => {
-    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), sound: !soundMuted(), volume: soundVolume() })
+    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), feedback: practiceFeedbackEnabled(), daily_goal: dailyQuestionGoal(), sound: !soundMuted(), volume: soundVolume() })
   }, [profile, session?.user?.id])
 
-  if (!f) return <p>Loadingâ€¦</p>
+  if (!f) return <p>LoadingÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</p>
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   function toggleAnimations() {
@@ -31,10 +31,20 @@ export default function Settings() {
     setF({ ...f, animations: next })
     setAnimationsEnabled(next)
   }
+  function toggleFeedback() {
+    const next = !f.feedback
+    setF({ ...f, feedback: next })
+    setPracticeFeedbackEnabled(next)
+  }
   function toggleSound() {
     const next = !f.sound
     setF({ ...f, sound: next })
     setSoundMuted(!next)
+  }
+  function changeDailyGoal(e) {
+    const next = Number(e.target.value)
+    setF({ ...f, daily_goal: next })
+    setDailyQuestionGoal(next)
   }
   function changeVolume(e) {
     const next = Number(e.target.value)
@@ -78,7 +88,7 @@ export default function Settings() {
           </div>
         </fieldset>        <fieldset className="experience-settings">
           <legend>Sound and motion</legend>
-          <div className="setting-switch"><span><b>Background animation</b><small>Move scenery and animate XP counters throughout the app.</small></span><button type="button" className={f.animations ? 'switch on' : 'switch'} onClick={toggleAnimations} role="switch" aria-checked={f.animations}><i /></button></div>
+          <div className="setting-switch"><span><b>Background animation</b><small>Move scenery and animate XP counters throughout the app.</small></span><button type="button" className={f.animations ? 'switch on' : 'switch'} onClick={toggleAnimations} role="switch" aria-checked={f.animations}><i /></button></div><div className="setting-switch"><span><b>Learning feedback</b><small>Show the correct answer and explanation after each practice question. Turn off for challenge mode.</small></span><button type="button" className={f.feedback ? 'switch on' : 'switch'} onClick={toggleFeedback} role="switch" aria-checked={f.feedback}><i /></button></div><label className="daily-goal-setting"><span><b>Daily question goal</b><small>Choose a realistic target you can complete consistently.</small></span><select className="field" value={f.daily_goal} onChange={changeDailyGoal} aria-label="Daily question goal">{[5, 10, 20, 30].map((goal) => <option key={goal} value={goal}>{goal} questions</option>)}</select></label>
           <div className="setting-switch"><span><b>Quiz sound</b><small>Background music and quiz sound effects.</small></span><button type="button" className={f.sound ? 'switch on' : 'switch'} onClick={toggleSound} role="switch" aria-checked={f.sound}><i /></button></div>
           <label className="volume-setting"><span><b>Volume</b><output>{f.volume}%</output></span><input type="range" min="0" max="100" step="5" value={f.volume} onChange={changeVolume} disabled={!f.sound} aria-label="Quiz sound volume" /></label>
         </fieldset>        <label><b>Nickname</b>

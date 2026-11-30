@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../../auth'
 import { supabase } from '../../lib/supabase'
 import { uploadQuestionImage } from '../../lib/image'
@@ -6,7 +6,7 @@ import RichText from '../../components/RichText'
 import QImage from '../../components/QImage'
 
 const ids = ['a', 'b', 'c', 'd']
-const blank = { topic_id: '', body: '', opts: ['', '', '', ''], correct: 'a', explanation: '', image_url: '', image_alt: '' }
+const blank = { topic_id: '', question_type: 'single', body: '', opts: ['', '', '', ''], matches: ['', '', '', ''], passage_text: '', passage_group: '', correct: 'a', accepted: '', tolerance: '0', explanation: '', image_url: '', image_alt: '' }
 const STATUS = { draft: 'Draft', pending: 'In review', published: 'Published' }
 
 export default function Questions({ onChange, search = '' }) {
@@ -26,7 +26,7 @@ export default function Questions({ onChange, search = '' }) {
   const [saving, setSaving] = useState(false)
 
   const load = () => {
-    let r = supabase.from('questions').select('id,body,status,review_note,created_by,topics(title,class_level)')
+    let r = supabase.from('questions').select('id,body,question_type,status,review_note,created_by,topics(title,class_level)')
       .order('created_at', { ascending: false }).limit(50)
     if (mine) r = r.eq('created_by', uid)
     if (filter !== 'all') r = r.eq('status', filter)
@@ -40,14 +40,25 @@ export default function Questions({ onChange, search = '' }) {
 
   async function edit(x) {
     const [{ data: full }, { data: ans }] = await Promise.all([
-      supabase.from('questions').select('topic_id,body,options,image_url,image_alt').eq('id', x.id).single(),
-      supabase.from('question_answers').select('correct_id,explanation').eq('question_id', x.id).maybeSingle(),
+      supabase.from('questions').select('topic_id,question_type,body,options,match_choices,passage_text,passage_group,image_url,image_alt').eq('id', x.id).single(),
+      supabase.from('question_answers').select('correct_id,acceptable_answers,numeric_tolerance,explanation').eq('question_id', x.id).maybeSingle(),
     ])
     setEditing(x.id); setErr(''); setMsg('')
-    setQ({ topic_id: full.topic_id, body: full.body, opts: ids.map((id) => full.options.find((o) => o.id === id)?.text || ''),
-      correct: ans?.correct_id || 'a', explanation: ans?.explanation || '',
+    setQ({ topic_id: full.topic_id, question_type: full.question_type || 'single', body: full.body, opts: ids.map((id) => full.options.find((o) => o.id === id)?.text || ''), matches: ids.map((_, n) => full.match_choices?.[n]?.text || ''), passage_text: full.passage_text || '', passage_group: full.passage_group || '',
+      correct: ans?.correct_id || 'a', accepted: (ans?.acceptable_answers || []).join('\n'), tolerance: String(ans?.numeric_tolerance ?? 0), explanation: ans?.explanation || '',
       image_url: full.image_url || '', image_alt: full.image_alt || '' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function changeType(questionType) {
+    if (questionType === 'true_false') setQ({ ...q, question_type: questionType, opts: ['True', 'False', '', ''], correct: 'a' })
+    else setQ({ ...q, question_type: questionType, opts: q.question_type === 'true_false' ? ['', '', '', ''] : q.opts, correct: 'a' })
+  }
+
+  function toggleCorrect(id) {
+    const selected = q.correct.split(',').filter(Boolean)
+    const next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]
+    setQ({ ...q, correct: next.sort().join(',') })
   }
 
   async function pickImage(e) {
@@ -63,23 +74,31 @@ export default function Questions({ onChange, search = '' }) {
   async function save(after) {
     if (saving) return
     setErr(''); setMsg('')
-    if (!q.topic_id || !q.body.trim() || q.opts.some((o) => !o.trim())) return setErr('Fill in the topic, question and all four options.')
+    const usesOptions = !['fill_blank', 'numeric'].includes(q.question_type)
+    const activeIds = q.question_type === 'true_false' ? ids.slice(0, 2) : usesOptions ? ids : []
+    if (!q.topic_id || !q.body.trim() || (usesOptions && activeIds.some((_, n) => !q.opts[n].trim()))) return setErr(`Fill in the topic, question and all ${activeIds.length} options.`)
+    if (!usesOptions && !q.correct.trim()) return setErr('Enter the correct answer.')
+    if (q.question_type === 'numeric' && (!Number.isFinite(Number(q.correct)) || !Number.isFinite(Number(q.tolerance)) || Number(q.tolerance) < 0)) return setErr('Enter a valid numeric answer and a tolerance of zero or more.')
+    if (q.question_type === 'multiple_select' && q.correct.split(',').filter(Boolean).length < 2) return setErr('Choose at least two correct options for a multiple-select question.')
     if (q.image_url && !q.image_alt.trim()) return setErr('Describe the picture so students using screen readers can follow.')
     setSaving(true)
-    const options = ids.map((id, n) => ({ id, text: q.opts[n].trim() }))
+    const options = activeIds.map((id, n) => ({ id, text: q.opts[n].trim() }))
+    const correct = q.question_type === 'matching' ? ids.map((id, n) => id + '=' + (n + 1)).join(',') : q.question_type === 'multiple_select' ? q.correct.split(',').filter(Boolean).sort().join(',') : q.correct
+    if (q.question_type === 'matching' && q.matches.some((x) => !x.trim())) return setErr('Fill in all four matching answers.')
+    const content = { match_choices: q.question_type === 'matching' ? q.matches.map((text, n) => ({ id: String(n + 1), text: text.trim() })) : [], passage_text: q.passage_text.trim() || null, passage_group: q.passage_text.trim() ? (q.passage_group.trim() || null) : null }
     const pic = { image_url: q.image_url || null, image_alt: q.image_alt.trim() || null }
     let id = editing
     if (id) {
-      const { error } = await supabase.from('questions').update({ topic_id: q.topic_id, body: q.body.trim(), options, ...pic }).eq('id', id)
+      const { error } = await supabase.from('questions').update({ topic_id: q.topic_id, question_type: q.question_type, body: q.body.trim(), options, ...content, ...pic }).eq('id', id)
       if (error) { setSaving(false); return setErr(error.message) }
     } else {
       const { data, error } = await supabase.from('questions')
-        .insert({ topic_id: q.topic_id, body: q.body.trim(), options, ...pic, status: 'draft', created_by: uid }).select('id').single()
+        .insert({ topic_id: q.topic_id, question_type: q.question_type, body: q.body.trim(), options, ...content, ...pic, status: 'draft', created_by: uid }).select('id').single()
       if (error) { setSaving(false); return setErr(error.message) }
       id = data.id
     }
     const { error: e2 } = await supabase.from('question_answers')
-      .upsert({ question_id: id, correct_id: q.correct, explanation: q.explanation.trim() || null })
+      .upsert({ question_id: id, correct_id: correct, acceptable_answers: q.question_type === 'fill_blank' ? [...new Set([correct, ...q.accepted.split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean)])] : [], numeric_tolerance: q.question_type === 'numeric' ? Number(q.tolerance) : 0, explanation: q.explanation.trim() || null })
     if (e2) { setSaving(false); return setErr(e2.message) }
     if (after === 'submit') {
       const { error } = await supabase.rpc('submit_for_review', { p_ids: [id] })
@@ -91,7 +110,7 @@ export default function Questions({ onChange, search = '' }) {
     }
     setSaving(false)
     setMsg(after === 'submit' ? 'Sent to the review queue.' : after === 'publish' ? 'Published.' : 'Saved as draft.')
-    setQ({ ...blank, topic_id: q.topic_id }); setEditing(null); load(); onChange?.()
+    setQ({ ...blank, topic_id: q.topic_id, question_type: q.question_type }); setEditing(null); load(); onChange?.()
   }
 
   async function submit(ids2) {
@@ -123,7 +142,21 @@ export default function Questions({ onChange, search = '' }) {
           <option value="">Topic</option>
           {topics.map((t) => <option key={t.id} value={t.id}>{t.subjects?.name}, {t.class_level}: {t.title}</option>)}
         </select>
+        <select className="field" value={q.question_type} onChange={(e) => changeType(e.target.value)} aria-label="Question type">
+          <option value="single">Single answer</option>
+          <option value="true_false">True or false</option>
+          <option value="multiple_select">Multiple select</option>
+          <option value="fill_blank">Fill in the blank</option>
+          <option value="numeric">Numeric answer</option>
+          <option value="matching">Matching pairs</option>
+        </select>
         <textarea className="field" rows={3} placeholder="Question" value={q.body} onChange={(e) => setQ({ ...q, body: e.target.value })} />
+        <details className="passage-editor">
+          <summary>Add a shared reading passage (optional)</summary>
+          <textarea className="field" rows={5} placeholder="Passage shown above the question" value={q.passage_text} onChange={(e) => setQ({ ...q, passage_text: e.target.value })} />
+          <input className="field" placeholder="Passage group code, e.g. COMPREHENSION-1" value={q.passage_group} onChange={(e) => setQ({ ...q, passage_group: e.target.value })} />
+          <small>Use the same group code and passage text on questions that belong together.</small>
+        </details>
         <small>Maths: write $x^2 + 3x$ inline or $$\frac&#123;a&#125;&#123;b&#125;$$ on its own line. Use \$ for a real dollar sign. Works in options and explanations too.</small>
         <div className="flex flex-wrap items-center gap-2">
           <label className="tab">{uploading ? 'Uploadingâ€¦' : q.image_url ? 'Replace picture' : 'Add a picture'}
@@ -132,13 +165,26 @@ export default function Questions({ onChange, search = '' }) {
           {q.image_url && <button type="button" className="tab" onClick={() => setQ({ ...q, image_url: '', image_alt: '' })}>Remove picture</button>}
         </div>
         {q.image_url && <input className="field" placeholder="Describe the picture for screen readers" value={q.image_alt} onChange={(e) => setQ({ ...q, image_alt: e.target.value })} />}
-        {ids.map((id, n) => (
+        {q.question_type === 'matching' ? <fieldset className="matching-editor"><legend>Matching pairs</legend>
+          {ids.map((id, n) => <div className="matching-editor-row" key={id}>
+            <input className="field" placeholder={`Prompt ${n + 1}`} value={q.opts[n]} onChange={(e) => setQ({ ...q, opts: q.opts.map((o, k) => k === n ? e.target.value : o) })} />
+            <span>matches</span>
+            <input className="field" placeholder={`Answer ${n + 1}`} value={q.matches[n]} onChange={(e) => setQ({ ...q, matches: q.matches.map((o, k) => k === n ? e.target.value : o) })} />
+          </div>)}
+        </fieldset> : !['fill_blank', 'numeric'].includes(q.question_type) && (q.question_type === 'true_false' ? ids.slice(0, 2) : ids).map((id, n) => (
           <input key={id} className="field" placeholder={`Option ${id.toUpperCase()}`} value={q.opts[n]}
+            readOnly={q.question_type === 'true_false'}
             onChange={(e) => setQ({ ...q, opts: q.opts.map((o, k) => (k === n ? e.target.value : o)) })} />
         ))}
-        <select className="field" value={q.correct} onChange={(e) => setQ({ ...q, correct: e.target.value })} aria-label="Correct option">
-          {ids.map((id) => <option key={id} value={id}>Correct: {id.toUpperCase()}</option>)}
-        </select>
+        {q.question_type === 'matching' ? null : q.question_type === 'multiple_select' ? <fieldset className="card correct-options"><legend>Correct options (choose all that apply)</legend>
+          {ids.map((id) => <label key={id}><input type="checkbox" checked={q.correct.split(',').includes(id)} onChange={() => toggleCorrect(id)} /> Option {id.toUpperCase()}</label>)}
+        </fieldset> : ['fill_blank', 'numeric'].includes(q.question_type) ? <>
+          <input className="field" type={q.question_type === 'numeric' ? 'number' : 'text'} step="any" placeholder="Correct answer" value={q.correct} onChange={(e) => setQ({ ...q, correct: e.target.value })} />
+          {q.question_type === 'fill_blank' && <textarea className="field" rows={2} placeholder="Other accepted answers, separated by commas or new lines" value={q.accepted} onChange={(e) => setQ({ ...q, accepted: e.target.value })} />}
+          {q.question_type === 'numeric' && <label>Accepted tolerance<input className="field" type="number" min="0" step="any" value={q.tolerance} onChange={(e) => setQ({ ...q, tolerance: e.target.value })} /></label>}
+        </> : <select className="field" value={q.correct} onChange={(e) => setQ({ ...q, correct: e.target.value })} aria-label="Correct option">
+          {(q.question_type === 'true_false' ? ids.slice(0, 2) : ids).map((id) => <option key={id} value={id}>Correct: {id.toUpperCase()}</option>)}
+        </select>}
         <textarea className="field" rows={2} placeholder="Explanation shown after the quiz" value={q.explanation} onChange={(e) => setQ({ ...q, explanation: e.target.value })} />
         {(q.body || q.opts.some(Boolean)) && (
           <div className="card" style={{ background: '#f9f8ff', boxShadow: 'none' }}>

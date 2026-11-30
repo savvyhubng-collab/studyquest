@@ -137,11 +137,15 @@ export default function Review({ onChange }) {
           </div>
           <h3 className="mt-1 text-xl"><RichText text={x.body} /></h3>
           <QImage q={x} />
-          <div className="option-preview">
-            {(x.options || []).map((o) => <div key={o.id} className={'opt ' + (o.id === x.correct_id ? 'right' : '')}>
+          {x.question_type === 'matching' ? <div className="option-preview">{(x.options || []).map((o, n) => <div className="opt right" key={o.id}><b>{o.text}</b> → {x.match_choices?.[n]?.text}</div>)}</div> : ['fill_blank', 'numeric'].includes(x.question_type) ? <div className="option-preview">
+            <div className="opt right"><b>Correct answer:</b> {x.correct_id}</div>
+            {x.question_type === 'fill_blank' && (x.acceptable_answers || []).length > 1 && <div className="opt"><b>Accepted variants:</b> {x.acceptable_answers.join(', ')}</div>}
+            {x.question_type === 'numeric' && <div className="opt"><b>Tolerance:</b> ±{x.numeric_tolerance || 0}</div>}
+          </div> : <div className="option-preview">
+            {(x.options || []).map((o) => <div key={o.id} className={'opt ' + ((x.correct_id || '').split(',').includes(o.id) ? 'right' : '')}>
               <b>{o.id.toUpperCase()}.</b> <RichText text={o.text} />
             </div>)}
-          </div>
+          </div>}
           {x.explanation && <p className="muted"><b>Explanation:</b> <RichText text={x.explanation} /></p>}
           {x.previous_note && <p className="mt-2"><small>Earlier note: {x.previous_note}</small></p>}
           {blocked

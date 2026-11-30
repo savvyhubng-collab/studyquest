@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Atom, BarChart3, Bell, BookOpen, Calculator, CheckCircle2, ChevronRight, Clock, FlaskConical, Flame, Globe, GraduationCap, PenLine, Shapes, Star, Timer, Trophy } from 'lucide-react'
+import { ArrowRight, Atom, BarChart3, Bell, BookOpen, CalendarCheck2, Calculator, CheckCircle2, ChevronRight, Clock, Compass, FlaskConical, Flame, Globe, GraduationCap, Layers3, PenLine, RefreshCw, Shapes, Star, Timer, Trophy } from 'lucide-react'
 import { levelFor, levelStart, titleFor, useAuth, XP_PER_LEVEL } from '../auth'
 import { supabase } from '../lib/supabase'
 import { cacheGet, cacheSet } from '../lib/offline'
@@ -79,6 +79,21 @@ export default function Dashboard() {
           <b><CountUp value={xp} /></b>
         </div>
       </section>
+
+      <div className="learning-shortcuts">
+        <Link to="/daily-plan" className="learning-shortcut daily no-underline">
+          <span><CalendarCheck2 size={23} /><span><b>Daily Plan</b><small>Complete today's reviews</small></span></span><ArrowRight size={20} />
+        </Link>
+        <Link to="/study-tools" className="learning-shortcut tools no-underline">
+          <span><Layers3 size={23} /><span><b>Study Tools</b><small>Notes, saved questions and flashcards</small></span></span><ArrowRight size={20} />
+        </Link>
+        <Link to="/learning-path" className="learning-shortcut no-underline">
+          <span><Compass size={23} /><span><b>My Learning Path</b><small>See what to learn next</small></span></span><ArrowRight size={20} />
+        </Link>
+        <Link to="/mistakes" className="mistake-shortcut no-underline">
+          <span><RefreshCw size={23} /><span><b>Review my mistakes</b><small>Turn difficult questions into strengths</small></span></span><ArrowRight size={20} />
+        </Link>
+      </div>
 
       <div className="sec">
         <h2><BookOpen size={22} color="#5a2efc" /> Subjects</h2>

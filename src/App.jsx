@@ -11,6 +11,10 @@ import Leaderboard from './pages/Leaderboard'
 import Badges from './pages/Badges'
 import Settings from './pages/Settings'
 import Activity from './pages/Activity'
+import Mistakes from './pages/Mistakes'
+import LearningPath from './pages/LearningPath'
+import DailyPlan from './pages/DailyPlan'
+import StudyTools from './pages/StudyTools'
 import PlayNow from './pages/PlayNow'
 import Admin from './pages/Admin'
 import ThemeMotion from './components/ThemeMotion'
@@ -52,7 +56,7 @@ export default function App() {
     window.addEventListener('quiz-theme-change', syncTheme)
     return () => window.removeEventListener('quiz-theme-change', syncTheme)
   }, [session?.user?.id])
-  if (session === undefined) return <div className="page">LoadingÃ¢â‚¬Â¦</div>
+  if (session === undefined) return <div className="page">LoadingÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</div>
   if (!session) return <div className="page"><Auth /></div>
 
   const staff = profile && profile.role !== 'student'
@@ -83,6 +87,10 @@ export default function App() {
         <Route path="/badges" element={<Badges />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/activity" element={<Activity />} />
+        <Route path="/mistakes" element={<Mistakes />} />
+        <Route path="/learning-path" element={<LearningPath />} />
+        <Route path="/daily-plan" element={<DailyPlan />} />
+        <Route path="/study-tools" element={<StudyTools />} />
         <Route path="/play" element={<PlayNow />} />
         <Route path="/admin/*" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" />} />
