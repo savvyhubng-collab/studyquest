@@ -16,6 +16,8 @@ import LearningPath from './pages/LearningPath'
 import DailyPlan from './pages/DailyPlan'
 import StudyTools from './pages/StudyTools'
 import Readiness from './pages/Readiness'
+import Diagnostic from './pages/Diagnostic'
+import Quests from './pages/Quests'
 import PlayNow from './pages/PlayNow'
 import Admin from './pages/Admin'
 import ThemeMotion from './components/ThemeMotion'
@@ -107,6 +109,8 @@ export default function App() {
         <Route path="/daily-plan" element={<DailyPlan />} />
         <Route path="/study-tools" element={<StudyTools />} />
         <Route path="/readiness" element={<Readiness />} />
+        <Route path="/diagnostic" element={<Diagnostic />} />
+        <Route path="/quests" element={<Quests />} />
         <Route path="/play" element={<PlayNow />} />
         <Route path="/admin/*" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" />} />

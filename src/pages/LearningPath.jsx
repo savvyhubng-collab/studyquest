@@ -8,22 +8,26 @@ const statusFor = (mastery, attempts) => mastery >= 80 ? 'Mastered' : attempts >
 export default function LearningPath() {
   const [topics, setTopics] = useState(null)
   const [error, setError] = useState('')
+  const [diagnostic,setDiagnostic]=useState([])
 
   useEffect(() => {
     supabase.rpc('my_learning_path').then(({ data, error: loadError }) => {
       if (loadError) setError(loadError.message)
       setTopics(data || [])
     })
+    supabase.rpc('my_diagnostic_status').then(({data})=>setDiagnostic(data?.results||[]))
   }, [])
 
   const recommended = useMemo(() => {
     if (!topics?.length) return null
     return [...topics].sort((a, b) => {
-      const aPriority = (a.latest_mistakes * 25) + (100 - a.mastery) + (a.attempts ? 0 : 15)
-      const bPriority = (b.latest_mistakes * 25) + (100 - b.mastery) + (b.attempts ? 0 : 15)
+      const aBaseline = diagnostic.find((d)=>d.subject_id===a.subject_id)?.percent
+      const bBaseline = diagnostic.find((d)=>d.subject_id===b.subject_id)?.percent
+      const aPriority = (a.latest_mistakes * 25) + (100 - a.mastery) + (a.attempts ? 0 : 15) + (aBaseline==null?0:(100-aBaseline)*.5)
+      const bPriority = (b.latest_mistakes * 25) + (100 - b.mastery) + (b.attempts ? 0 : 15) + (bBaseline==null?0:(100-bBaseline)*.5)
       return bPriority - aPriority
     })[0]
-  }, [topics])
+  }, [topics,diagnostic])
 
   const subjects = useMemo(() => Object.values((topics || []).reduce((groups, topic) => {
     groups[topic.subject_id] ||= { id: topic.subject_id, name: topic.subject_name, topics: [] }

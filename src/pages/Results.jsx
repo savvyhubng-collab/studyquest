@@ -7,6 +7,7 @@ import { levelFor, levelStart, titleFor, useAuth, XP_PER_LEVEL } from '../auth'
 import { playSound } from '../lib/sound'
 import { getQuizTheme } from '../lib/quizThemes'
 import CountUp from '../components/CountUp'
+import { supabase } from '../lib/supabase'
 
 function matchingRows(question, value) {
   const pairs = Object.fromEntries((value || '').split(',').filter(Boolean).map((pair) => pair.split('=')))
@@ -26,7 +27,9 @@ export default function Results({ result, questions }) {
   const theme = getQuizTheme(session?.user?.id)
   const [grow, setGrow] = useState(false)
   const [showReview, setShowReview] = useState(false)
+  const [masteryUnlocks,setMasteryUnlocks]=useState([])
   useEffect(() => { requestAnimationFrame(() => setGrow(true)); playSound(result.total > 0 && result.score / result.total >= .7 ? 'success' : 'finish') }, [result.score, result.total])
+  useEffect(()=>{supabase.rpc('my_gamification').then(({data})=>setMasteryUnlocks(data?.new_unlocks||[]))},[result.total_xp])
   const byId = Object.fromEntries(questions.map((q) => [q.id, q]))
   const gained = result.xp + (result.badge_xp || 0), after = result.total_xp, before = after - gained
   const l0 = levelFor(before), l1 = levelFor(after), scorePct = result.total ? Math.round(result.score / result.total * 100) : 0
@@ -44,6 +47,7 @@ export default function Results({ result, questions }) {
     <main className="results-content">
       {l1 > l0 && <div className="result-unlock" role="status"><Trophy /><span><b>Level {l1} reached</b><small>{titleFor(l1)}</small></span></div>}
       {(result.new_badges || []).map((b) => <div key={b.id} className="result-unlock" role="status"><span className="result-badge-icon">{b.icon}</span><span><small>New badge unlocked</small><b>{b.name}</b></span><strong><CountUp value={b.xp} prefix="+" suffix=" XP" /></strong></div>)}
+      {masteryUnlocks.map((unlock)=><div key={unlock.item_id} className="result-unlock mastery-celebration" role="status"><Trophy/><span><small>Subject achievement unlocked</small><b>{unlock.name}</b></span></div>)}
       <section className="results-summary">
         <div className="result-counts"><div><i className="correct"><Check /></i><span>Correct answers</span><b>{result.score}</b></div><div><i className="wrong"><X /></i><span>Wrong answers</span><b>{wrong}</b></div></div>
         <div className="result-xp"><span>XP</span><small>XP earned</small><b><CountUp value={gained} prefix="+" suffix=" XP" /></b></div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, BarChart3, BookOpen, CheckCircle2, Target, TrendingUp } from 'lucide-react'
+import { ArrowRight, BarChart3, BookOpen, CheckCircle2, ClipboardCheck, Target, TrendingUp } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import CountUp from '../components/CountUp'
@@ -14,11 +14,13 @@ const advice = (s) => !s.answered ? 'Start with one topic quiz to establish your
 export default function Readiness() {
   const [subjects, setSubjects] = useState(null)
   const [error, setError] = useState('')
+  const [diagnostic,setDiagnostic]=useState(null)
   useEffect(() => {
-    supabase.rpc('my_exam_readiness').then(({ data, error: loadError }) => {
+    supabase.rpc('my_exam_readiness_with_diagnostics').then(({ data, error: loadError }) => {
       if (loadError) setError(loadError.message)
       setSubjects(data || [])
     })
+    supabase.rpc('my_diagnostic_status').then(({data})=>setDiagnostic(data))
   }, [])
   const overall = useMemo(() => subjects?.length ? Math.round(subjects.reduce((n, s) => n + s.readiness, 0) / subjects.length) : 0, [subjects])
 
@@ -28,6 +30,7 @@ export default function Readiness() {
       <div className="readiness-overall"><Target /><b><CountUp value={overall} suffix="%" /></b><small>Overall readiness</small></div>
     </header>
     <p className="readiness-note">Readiness combines answer accuracy (50%), question mastery (35%), and curriculum coverage (15%). Mock accuracy replaces general accuracy when mock results are available.</p>
+    {diagnostic?.due&&<div className="diagnostic-readiness mt-4"><ClipboardCheck size={24}/><span><b>{diagnostic.completed?'Your reassessment is due':'Establish your baseline'}</b><small>A short diagnostic makes this report useful before you have completed many quizzes.</small></span><Link className="btn no-underline" to="/diagnostic">Take assessment</Link></div>}
     {error && <div className="card mt-4" role="alert">{error}</div>}
     {subjects === null && !error && <p className="mt-4">Calculating your readiness…</p>}
     {subjects?.length === 0 && <div className="card mt-4"><h2>No subjects available yet</h2><p>Published questions for your class will appear here.</p></div>}
@@ -44,6 +47,7 @@ export default function Readiness() {
             <span><b>{subject.coverage}%</b><small>Coverage</small></span>
             <span><b>{subject.mock_accuracy == null ? '—' : subject.mock_accuracy + '%'}</b><small>Mock</small></span>
           </div>
+          {subject.diagnostic_accuracy!=null&&<p className="diagnostic-baseline">Latest diagnostic baseline: <b>{subject.diagnostic_accuracy}%</b></p>}
           {subject.trend?.length > 0 && <div className="readiness-trend"><span><TrendingUp size={18} /> Recent scores</span><div>{subject.trend.map((point, n) => <i key={n} title={point.percent + '%'} style={{ height: Math.max(8, point.percent) + '%' }} />)}</div></div>}
           {weak && <div className="readiness-focus"><Target size={19} /><span><small>Recommended focus</small><b>{weak.title}</b><em>{weak.unresolved_mistakes ? weak.unresolved_mistakes + ' unresolved mistakes' : weak.accuracy + '% accuracy'}</em></span></div>}
           <div className="readiness-actions">

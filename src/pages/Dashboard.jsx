@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Atom, BarChart3, Bell, BookOpen, CalendarCheck2, Calculator, CheckCircle2, ChevronRight, Clock, Compass, FlaskConical, Flame, Globe, GraduationCap, Layers3, PenLine, RefreshCw, Shapes, Star, Timer, Trophy } from 'lucide-react'
+import { ArrowRight, Atom, BarChart3, Bell, BookOpen, CalendarCheck2, Calculator, CheckCircle2, ChevronRight, ClipboardCheck, Clock, Compass, FlaskConical, Flame, Globe, GraduationCap, Layers3, PenLine, RefreshCw, Shapes, Star, Timer, Trophy } from 'lucide-react'
 import { levelFor, levelStart, titleFor, useAuth, XP_PER_LEVEL } from '../auth'
 import { supabase } from '../lib/supabase'
 import { cacheGet, cacheSet } from '../lib/offline'
@@ -23,6 +23,7 @@ const actIcon = { quiz: [CheckCircle2, '#0b9652'], mock: [Timer, '#5a2efc'], bad
 export default function Dashboard() {
   const { profile, stats } = useAuth()
   const [d, setD] = useState(() => cacheGet('dash'))
+  const [diagnostic,setDiagnostic]=useState(null)
   const xp = stats?.total_xp ?? 0
 
   useEffect(() => {
@@ -31,6 +32,7 @@ export default function Dashboard() {
       if (!error && data) { setD(data); cacheSet('dash', data) }
     })
   }, [xp])
+  useEffect(()=>{ if(navigator.onLine)supabase.rpc('my_diagnostic_status').then(({data})=>setDiagnostic(data)) },[])
 
   const level = levelFor(xp)
   const inLevel = xp - levelStart(level)
@@ -49,7 +51,7 @@ export default function Dashboard() {
         </Link>
         <div className="flex items-center gap-2">
           <Link to="/activity" className="bell" aria-label="Notifications"><Bell size={24} />{unseen && <i />}</Link>
-          <Link to="/settings" className="me"><Avatar id={profile?.avatar} name={profile?.display_name} size={40} /><span>{profile?.display_name}</span></Link>
+          <Link to="/settings" className="me"><Avatar id={profile?.avatar} name={profile?.display_name} accessory={profile?.avatar_accessory} size={40} /><span>{profile?.display_name}</span></Link>
         </div>
       </header>
 
@@ -59,6 +61,7 @@ export default function Dashboard() {
         <Link className="hero-btn" to={next ? `/quiz/${next.id}` : '/practice'}>Continue Your Quest <ChevronRight size={18} /></Link>
         {heroUrl ? <img src={heroUrl} alt="" className="hero-img" /> : <Star className="hero-star" />}
       </section>
+      {diagnostic?.due&&<section className="diagnostic-callout"><ClipboardCheck size={32}/><div><b>{diagnostic.completed?'Time to check your progress':'Start with a quick diagnostic'}</b><small>{diagnostic.completed?'Reassess your strengths and refresh your recommendations.':'Find your strong subjects and build a Learning Path around the topics that need attention.'}</small></div><Link className="btn no-underline" to="/diagnostic">{diagnostic.completed?'Reassess now':'Start assessment'} <ArrowRight size={17}/></Link></section>}
 
       <section className="stats">
         <div className="card lvl">
@@ -84,6 +87,7 @@ export default function Dashboard() {
         <Link to="/daily-plan" className="learning-shortcut daily no-underline">
           <span><CalendarCheck2 size={23} /><span><b>Daily Plan</b><small>Complete today's reviews</small></span></span><ArrowRight size={20} />
         </Link>
+        <Link to="/quests" className="learning-shortcut quests no-underline"><span><Trophy size={23}/><span><b>Quests & rewards</b><small>Daily challenges and unlocks</small></span></span><ArrowRight size={20}/></Link>
         <Link to="/study-tools" className="learning-shortcut tools no-underline">
           <span><Layers3 size={23} /><span><b>Study Tools</b><small>Notes, saved questions and flashcards</small></span></span><ArrowRight size={20} />
         </Link>

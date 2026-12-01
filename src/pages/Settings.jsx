@@ -15,12 +15,14 @@ export default function Settings() {
   const [f, setF] = useState(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [rewards,setRewards]=useState(null)
 
   useEffect(() => {
     supabase.from('schools').select('id,name,state').eq('active', true).order('name').then(({ data }) => setSchools(data || []))
   }, [])
+  useEffect(()=>{supabase.rpc('my_gamification').then(({data})=>setRewards(data))},[])
   useEffect(() => {
-    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), feedback: practiceFeedbackEnabled(), daily_goal: dailyQuestionGoal(), sound: !soundMuted(), volume: soundVolume(), text_size: textSize(), high_contrast: highContrastEnabled(), read_aloud: readAloudEnabled() })
+    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1', accessory: profile.avatar_accessory || 'none', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), feedback: practiceFeedbackEnabled(), daily_goal: dailyQuestionGoal(), sound: !soundMuted(), volume: soundVolume(), text_size: textSize(), high_contrast: highContrastEnabled(), read_aloud: readAloudEnabled() })
   }, [profile, session?.user?.id])
 
   if (!f) return <p>LoadingÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</p>
@@ -73,7 +75,7 @@ export default function Settings() {
       p_display_name: f.display_name, p_school_id: f.school_id, p_class_level: f.class_level, p_avatar: f.avatar,
     })
     setMsg(error ? error.message : 'Saved.')
-    if (!error) { saveQuizTheme(session.user.id, f.quiz_theme); refresh() }
+    if (!error) { const accessoryResult=await supabase.rpc('set_my_avatar_accessory',{p_accessory:f.accessory});if(accessoryResult.error)setMsg(accessoryResult.error.message);else{saveQuizTheme(session.user.id, f.quiz_theme);refresh()} }
     setBusy(false)
   }
 
@@ -89,17 +91,16 @@ export default function Settings() {
         <div className="avatar-pick">
           {AVATARS.map((id) => (
             <button type="button" key={id} className={f.avatar === id ? 'on' : ''} onClick={() => setF({ ...f, avatar: id })} aria-label={`Avatar ${id}`} aria-pressed={f.avatar === id}>
-              <Avatar id={id} name={f.display_name} size={52} />
+              <Avatar id={id} name={f.display_name} accessory={f.accessory} size={52} />
             </button>
           ))}
         </div>
+        {rewards&&<div className="accessory-pick"><b>Avatar accessory</b>{rewards.unlocks.filter((u)=>u.kind==='accessory').map((item)=><button type="button" key={item.item_id} className={f.accessory===item.item_id?'on':''} onClick={()=>setF({...f,accessory:item.item_id})}>{item.item_id==='none'?'None':item.item_id==='stars'?'★ Star frame':'♛ Crown'}</button>)}</div>}
         <fieldset className="theme-settings">
           <legend>Choose your quiz world</legend>
           <p>Your selected world will appear in practice quizzes, mock exams, and result summaries.</p>
           <div className="theme-pick">
-            {QUIZ_THEMES.map((theme) => <button type="button" key={theme.id} className={f.quiz_theme === theme.id ? 'on' : ''} onClick={() => setF({ ...f, quiz_theme: theme.id })} aria-pressed={f.quiz_theme === theme.id}>
-              <img src={theme.image} alt="" /><span><b>{theme.name}</b><small>{theme.description}</small></span>
-            </button>)}
+            {QUIZ_THEMES.map((theme) => {const locked=rewards&&!rewards.unlocks.some((u)=>u.kind==='theme'&&u.item_id===theme.id);return <button type="button" key={theme.id} disabled={locked} className={(f.quiz_theme === theme.id ? 'on ' : '')+(locked?'locked':'')} onClick={() => !locked&&setF({ ...f, quiz_theme: theme.id })} aria-pressed={f.quiz_theme === theme.id}><img src={theme.image} alt="" /><span><b>{theme.name}</b><small>{locked?'Locked · earn it from quests or mastery':theme.description}</small></span></button>})}
           </div>
         </fieldset>        <fieldset className="experience-settings">
           <legend>Sound and motion</legend>
