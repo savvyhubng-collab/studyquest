@@ -34,6 +34,7 @@ export function check(o) {
   if (itemCount(o.learning_objectives) > 10) return 'learning_objectives must contain at most 10 items separated by |'
   if (itemCount(o.key_points) > 10) return 'key_points must contain at most 10 items separated by |'
   if (!o.question) return 'question is empty'
+  if (o.question.length > 2000) return 'question must be 2,000 characters or fewer'
   const type = (o.question_type || 'single').toLowerCase()
   if (!QUESTION_TYPES.includes(type)) return `question_type must be one of ${QUESTION_TYPES.join(', ')}`
   const optionKeys = ['option_a', 'option_b', 'option_c', 'option_d'].filter((key) => o[key])
@@ -48,4 +49,6 @@ export function check(o) {
   if (['fill_blank', 'numeric'].includes(type) && !o.correct) return 'correct answer is empty'
   if (type === 'numeric' && (!Number.isFinite(Number(o.correct)) || (o.numeric_tolerance && (!Number.isFinite(Number(o.numeric_tolerance)) || Number(o.numeric_tolerance) < 0)))) return 'numeric answer or tolerance is invalid'
   if (o.status && !['draft', 'pending', 'published'].includes(o.status.toLowerCase())) return 'status must be draft, pending or published'
+  if (o.image_url && !/^https:\/\//i.test(o.image_url)) return 'image_url must be a secure https link'
+  if (o.image_url && !o.image_alt) return 'image_alt is required when image_url is present'
 }

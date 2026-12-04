@@ -8,11 +8,12 @@ export default function ImportCsv() {
   const [errors, setErrors] = useState([])
   const [out, setOut] = useState('')
   const [busy, setBusy] = useState(false)
+  const [preflight, setPreflight] = useState([])
 
   async function pick(e) {
     const f = e.target.files[0]
     if (!f) return
-    setFile(f.name); setOut(''); setRows([])
+    setFile(f.name); setOut(''); setRows([]); setPreflight([])
     const table = parseCsv(await f.text())
     const head = (table[0] || []).map((h) => h.trim().toLowerCase())
     const missing = REQUIRED.filter((c) => !head.includes(c))
@@ -24,13 +25,20 @@ export default function ImportCsv() {
       if (problem) bad.push(`Row ${n + 2}: ${problem}`); else good.push(o)
     })
     setRows(good); setErrors(bad)
+    if (good.length) {
+      const { data, error } = await supabase.rpc('preview_question_import', { p_rows: good })
+      if (error) setErrors((current) => [...current, 'Database preflight: ' + error.message])
+      else setPreflight(data || [])
+    }
   }
 
   async function run() {
     setBusy(true)
     let inserted = 0, skipped = 0
-    for (let i = 0; i < rows.length; i += 100) {
-      const { data, error } = await supabase.rpc('admin_import_questions', { p_rows: rows.slice(i, i + 100), p_file: file })
+    const importRows = rows.filter((_, index) => !preflight[index]?.duplicate)
+    skipped = rows.length - importRows.length
+    for (let i = 0; i < importRows.length; i += 100) {
+      const { data, error } = await supabase.rpc('admin_import_questions', { p_rows: importRows.slice(i, i + 100), p_file: file })
       if (error) { setOut(`Stopped: ${error.message}. ${inserted} imported before the error.`); return setBusy(false) }
       inserted += data.inserted; skipped += data.skipped
     }
@@ -52,15 +60,15 @@ export default function ImportCsv() {
         <button className="btn btn-ghost" onClick={template}>Download template</button>
         <input type="file" accept=".csv,text/csv" onChange={pick} className="field" style={{ width: 'auto' }} aria-label="CSV file" />
       </div>
-      {file && <p><b>{rows.length}</b> valid rows{errors.length > 0 && <>, <b>{errors.length}</b> with problems</>}.</p>}
+      {file && <p><b>{rows.length}</b> valid rows{errors.length > 0 && <>, <b>{errors.length}</b> with problems</>}{preflight.some((x) => x.duplicate) && <>, <b>{preflight.filter((x) => x.duplicate).length}</b> duplicates will be skipped</>}.</p>}
       {errors.length > 0 && (
         <ul role="alert" style={{ color: 'var(--color-margin)' }}>
           {errors.slice(0, 20).map((e) => <li key={e}>{e}</li>)}
           {errors.length > 20 && <li>â€¦and {errors.length - 20} more</li>}
         </ul>
       )}
-      {rows.length > 0 && <div className="csv-preview"><h4>Import preview</h4>{rows.slice(0, 5).map((row, index) => <div key={index}><span>{row.question_type}</span><b>{row.question}</b><small>{row.subject} · {row.class_level} · {row.topic}</small></div>)}{rows.length > 5 && <small>And {rows.length - 5} more valid rows…</small>}</div>}
-      {rows.length > 0 && <button className="btn" disabled={busy || errors.length > 0} onClick={run}>Import {rows.length} questions</button>}
+      {rows.length > 0 && <div className="csv-preview"><h4>Import preview</h4>{rows.slice(0, 10).map((row, index) => { const check = preflight[index];return <div key={index} className={check?.duplicate ? 'duplicate' : ''}><span>{row.question_type || 'single'}</span><b>{row.question}</b><small>{row.subject} · {row.class_level} · {row.topic}</small>{check?.duplicate && <em>Duplicate — skipped</em>}{check && !check.subject_exists && <em>New subject (admin only)</em>}{check?.subject_exists && !check.topic_exists && <em>New topic (admin only)</em>}</div>})}{rows.length > 10 && <small>And {rows.length - 10} more valid rows…</small>}</div>}
+      {rows.length > 0 && <button className="btn" disabled={busy || errors.length > 0 || rows.every((_, index) => preflight[index]?.duplicate)} onClick={run}>Import {rows.filter((_, index) => !preflight[index]?.duplicate).length} new questions</button>}
       {out && <p role="status">{out}</p>}
     </div>
   )

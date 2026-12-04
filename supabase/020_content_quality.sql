@@ -30,9 +30,9 @@ create table if not exists question_reports(
   status text not null default 'open' check(status in ('open','resolved','dismissed')),
   resolved_by uuid references profiles,
   resolved_at timestamptz,
-  created_at timestamptz not null default now(),
-  unique(question_id,user_id,status)
+  created_at timestamptz not null default now()
 );
+create unique index if not exists question_reports_one_open on question_reports(question_id,user_id) where status='open';
 create table if not exists question_images(
   id uuid primary key default gen_random_uuid(),
   url text not null unique,
@@ -41,14 +41,33 @@ create table if not exists question_images(
   uploaded_by uuid references profiles,
   created_at timestamptz not null default now()
 );
+insert into question_images(url,alt_text,file_name,uploaded_by)
+select distinct on(q.image_url) q.image_url,q.image_alt,'Existing question image',q.created_by
+from questions q where q.image_url is not null
+on conflict(url) do nothing;
 
 alter table question_versions enable row level security;
 alter table question_reports enable row level security;
 alter table question_images enable row level security;
+drop policy if exists question_versions_staff_read on question_versions;
 create policy question_versions_staff_read on question_versions for select using(is_staff());
+drop policy if exists question_reports_own_read on question_reports;
 create policy question_reports_own_read on question_reports for select using(user_id=auth.uid() or is_reviewer());
+drop policy if exists question_images_staff_read on question_images;
 create policy question_images_staff_read on question_images for select using(is_staff());
+drop policy if exists question_images_staff_insert on question_images;
 create policy question_images_staff_insert on question_images for insert with check(is_staff() and uploaded_by=auth.uid());
+
+create or replace function _prevent_question_duplicate() returns trigger language plpgsql set search_path=public as $$
+begin
+  if new.status<>'archived' and exists(
+    select 1 from questions q where q.topic_id=new.topic_id and q.id<>new.id and q.status<>'archived'
+      and lower(regexp_replace(trim(q.body),'s+',' ','g'))=lower(regexp_replace(trim(new.body),'s+',' ','g'))
+  ) then raise exception 'A matching question already exists in this topic';end if;
+  return new;
+end $$;
+drop trigger if exists prevent_question_duplicate on questions;
+create trigger prevent_question_duplicate before insert or update of topic_id,body,status on questions for each row execute function _prevent_question_duplicate();
 
 create or replace function _question_snapshot(p_id uuid) returns jsonb language sql security definer stable set search_path=public as $$
   select jsonb_build_object(
@@ -126,6 +145,11 @@ begin
   update questions set performance_attempts=v_total,performance_accuracy=v_accuracy,
     performance_difficulty=case when v_total<10 then null when v_accuracy>=75 then 'easy' when v_accuracy>=45 then 'medium' else 'hard' end where id=p_id;
 end $$;
+with performance as(
+  select question_id,count(*)::int total,count(*) filter(where is_correct)::int correct from attempt_answers group by question_id
+) update questions q set performance_attempts=p.total,performance_accuracy=round(p.correct*100.0/p.total,2),
+  performance_difficulty=case when p.total<10 then null when p.correct*100.0/p.total>=75 then 'easy' when p.correct*100.0/p.total>=45 then 'medium' else 'hard' end
+from performance p where p.question_id=q.id;
 create or replace function _difficulty_after_answer() returns trigger language plpgsql security definer set search_path=public as $$
 begin perform _refresh_question_difficulty(new.question_id);return new;end $$;
 drop trigger if exists difficulty_after_answer on attempt_answers;

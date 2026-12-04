@@ -7,7 +7,7 @@ import QImage from '../../components/QImage'
 
 const ids = ['a', 'b', 'c', 'd']
 const blank = { topic_id: '', question_type: 'single', body: '', opts: ['', '', '', ''], matches: ['', '', '', ''], passage_text: '', passage_group: '', correct: 'a', accepted: '', tolerance: '0', explanation: '', image_url: '', image_alt: '' }
-const STATUS = { draft: 'Draft', pending: 'In review', published: 'Published' }
+const STATUS = { draft: 'Draft', pending: 'In review', published: 'Published', archived: 'Archived' }
 
 export default function Questions({ onChange, search = '' }) {
   const { session, profile } = useAuth()
@@ -24,9 +24,12 @@ export default function Questions({ onChange, search = '' }) {
   const [msg, setMsg] = useState('')
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [history, setHistory] = useState(null)
+  const [images, setImages] = useState([])
+  const [showImages, setShowImages] = useState(false)
 
   const load = () => {
-    let r = supabase.from('questions').select('id,body,question_type,status,review_note,created_by,topics(title,class_level)')
+    let r = supabase.from('questions').select('id,body,question_type,status,review_note,created_by,performance_difficulty,performance_attempts,performance_accuracy,topics(title,class_level)')
       .order('created_at', { ascending: false }).limit(50)
     if (mine) r = r.eq('created_by', uid)
     if (filter !== 'all') r = r.eq('status', filter)
@@ -35,6 +38,7 @@ export default function Questions({ onChange, search = '' }) {
   }
   useEffect(() => {
     supabase.from('topics').select('id,title,class_level,subjects(name)').order('title').then(({ data }) => setTopics(data || []))
+    supabase.from('question_images').select('id,url,alt_text,file_name').order('created_at', { ascending: false }).limit(60).then(({ data }) => setImages(data || []))
   }, [])
   useEffect(load, [mine, filter, search])
 
@@ -66,7 +70,12 @@ export default function Questions({ onChange, search = '' }) {
     e.target.value = ''
     if (!file) return
     setErr(''); setUploading(true)
-    try { const url = await uploadQuestionImage(file, uid); setQ((p) => ({ ...p, image_url: url })) } catch (x) { setErr(x.message) }
+    try {
+      const url = await uploadQuestionImage(file, uid)
+      setQ((p) => ({ ...p, image_url: url }))
+      const { data } = await supabase.from('question_images').insert({ url, file_name: file.name, uploaded_by: uid }).select('id,url,alt_text,file_name').single()
+      if (data) setImages((current) => [data, ...current])
+    } catch (x) { setErr(x.message) }
     setUploading(false)
   }
 
@@ -127,13 +136,21 @@ export default function Questions({ onChange, search = '' }) {
     setErr(error?.message || ''); load(); onChange?.()
   }
 
-  async function remove(x) {
-    if (!isAdmin || !window.confirm('Delete this question permanently? Its answers and attempt history for this question will also be removed.')) return
+  async function archive(x) {
+    if (!isAdmin || !window.confirm('Archive this question? It will disappear from quizzes but can be restored later.')) return
     setErr(''); setMsg('')
-    const { error } = await supabase.from('questions').delete().eq('id', x.id)
-    if (error) { setSaving(false); return setErr(error.message) }
+    const { error } = await supabase.rpc('archive_question', { p_id: x.id })
+    if (error) return setErr(error.message)
     if (editing === x.id) { setEditing(null); setQ(blank) }
-    setMsg('Question deleted.'); load(); onChange?.()
+    setMsg('Question archived.'); load(); onChange?.()
+  }
+  async function restore(x) {
+    const { error } = await supabase.rpc('restore_question', { p_id: x.id })
+    if (error) setErr(error.message); else { setMsg('Question restored as a draft.');load();onChange?.() }
+  }
+  async function showHistory(x) {
+    const { data, error } = await supabase.rpc('question_history', { p_id: x.id })
+    if (error) setErr(error.message); else setHistory({ question: x, rows: data || [] })
   }
   const myDrafts = list.filter((x) => x.status === 'draft' && x.created_by === uid).map((x) => x.id)
 
@@ -168,7 +185,9 @@ export default function Questions({ onChange, search = '' }) {
             <input type="file" accept="image/*" onChange={pickImage} disabled={uploading} style={{ display: 'none' }} />
           </label>
           {q.image_url && <button type="button" className="tab" onClick={() => setQ({ ...q, image_url: '', image_alt: '' })}>Remove picture</button>}
+          <button type="button" className="tab" onClick={() => setShowImages(!showImages)}>Image library ({images.length})</button>
         </div>
+        {showImages && <div className="question-image-library">{images.map((image) => <button type="button" key={image.id} onClick={() => { setQ({ ...q, image_url: image.url, image_alt: image.alt_text || q.image_alt });setShowImages(false) }}><img src={image.url} alt={image.alt_text || image.file_name || 'Question image'} /><small>{image.file_name || 'Saved image'}</small></button>)}{!images.length && <p>Upload an image to start the reusable library.</p>}</div>}
         {q.image_url && <input className="field" placeholder="Describe the picture for screen readers" value={q.image_alt} onChange={(e) => setQ({ ...q, image_alt: e.target.value })} />}
         {['matching', 'image_labeling'].includes(q.question_type) ? <fieldset className="matching-editor"><legend>{q.question_type === 'image_labeling' ? 'Image markers and labels' : 'Matching pairs'}</legend>
           {ids.map((id, n) => <div className="matching-editor-row" key={id}>
@@ -211,7 +230,7 @@ export default function Questions({ onChange, search = '' }) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {['all', 'draft', 'pending', 'published'].map((f) => (
+        {['all', 'draft', 'pending', 'published', 'archived'].map((f) => (
           <button key={f} className={'tab ' + (filter === f ? 'on' : '')} onClick={() => setFilter(f)}>{f === 'all' ? 'All' : STATUS[f]}</button>
         ))}
         {canReview && <button className={'tab ' + (mine ? 'on' : '')} onClick={() => setMine(!mine)}>Mine only</button>}
@@ -231,17 +250,21 @@ export default function Questions({ onChange, search = '' }) {
               {x.status === 'draft' && x.review_note && (
                 <p className="mt-2" style={{ color: 'var(--color-margin)' }}><b>Sent back:</b> {x.review_note}</p>
               )}
+              <p className="question-quality-meta">{x.performance_attempts > 0 ? <>{x.performance_accuracy}% correct from {x.performance_attempts} answers</> : 'Not enough learner data'}{x.performance_difficulty && <b>{x.performance_difficulty}</b>}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {x.status === 'draft' && (own || isAdmin) && <button className="tab" onClick={() => edit(x)}>Edit</button>}
                 {x.status === 'draft' && (own || isAdmin) && <button className="tab" onClick={() => submit([x.id])}>Send for review</button>}
                 {isAdmin && x.status !== 'draft' && <button className="tab" onClick={() => edit(x)}>Edit</button>}
                 {x.status === 'published' && canReview && <button className="tab" onClick={() => unpublish(x)}>Unpublish</button>}
-                {isAdmin && <button className="tab danger" onClick={() => remove(x)}>Delete</button>}
+                {canReview && <button className="tab" onClick={() => showHistory(x)}>History</button>}
+                {isAdmin && x.status !== 'archived' && <button className="tab danger" onClick={() => archive(x)}>Archive</button>}
+                {isAdmin && x.status === 'archived' && <button className="tab" onClick={() => restore(x)}>Restore</button>}
               </div>
             </div>
           )
         })}
       </div>
+      {history && <div className="quality-history card mt-3"><div className="flex justify-between gap-2"><h3>Version history</h3><button className="tab" onClick={() => setHistory(null)}>Close</button></div><p>{history.question.body}</p>{history.rows.map((row) => <details key={row.version}><summary>Version {row.version} · {row.kind} · {new Date(row.changed_at).toLocaleString()}</summary><pre>{JSON.stringify(row.snapshot, null, 2)}</pre></details>)}</div>}
     </>
   )
 }

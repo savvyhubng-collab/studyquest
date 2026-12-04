@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { BarChart3, Bell, BookOpen, ClipboardCheck, FileQuestion, GraduationCap, LayoutDashboard, LogOut, Search, School, Upload, Users } from 'lucide-react'
+import { BarChart3, Bell, BookOpen, ClipboardCheck, FileQuestion, Flag, GraduationCap, LayoutDashboard, LogOut, Search, School, Upload, Users } from 'lucide-react'
 import { useAuth } from '../auth'
 import { supabase } from '../lib/supabase'
 import { CLASS_LEVELS } from '../lib/constants'
@@ -8,11 +8,13 @@ import ImportCsv from './ImportCsv'
 import Questions from './admin/Questions'
 import Review from './admin/Review'
 import Team from './admin/Team'
+import Reports from './admin/Reports'
 
 const STAFF = ['contributor', 'reviewer', 'admin']
 const TABS = [
   ['dashboard', 'Dashboard', STAFF, LayoutDashboard],
   ['review', 'Review queue', ['reviewer', 'admin'], ClipboardCheck],
+  ['reports', 'Question reports', ['reviewer', 'admin'], Flag],
   ['questions', 'Questions', STAFF, FileQuestion],
   ['import', 'Import questions', STAFF, Upload],
   ['topics', 'Subjects & topics', ['admin'], BookOpen],
@@ -21,7 +23,7 @@ const TABS = [
 ]
 const TITLES = {
   dashboard: ['Dashboard', 'A clear view of question-bank activity.'], review: ['Review queue', 'Check questions before they reach students.'],
-  questions: ['Questions', 'Create, edit and manage the full question bank.'], import: ['Import questions', 'Add many questions from a CSV file.'],
+  questions: ['Questions', 'Create, edit and manage the full question bank.'], reports: ['Question reports', 'Resolve issues raised by learners.'], import: ['Import questions', 'Add many questions from a CSV file.'],
   topics: ['Subjects & topics', 'Organise curriculum coverage.'], schools: ['Schools', 'Manage participating schools.'], team: ['Team', 'Manage staff permissions.'],
 }
 
@@ -57,6 +59,7 @@ export default function Admin() {
           <div className="admin-heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{current !== 'questions' && <button className="admin-primary" onClick={() => open('questions')}>+ Add question</button>}</div>
           {current === 'dashboard' && <Overview pending={pending} onOpen={open} />}
           {current === 'review' && <Review onChange={countPending} />}
+          {current === 'reports' && <Reports />}
           {current === 'questions' && <Questions search={search} onChange={countPending} />}
           {current === 'import' && <ImportCsv />}
           {current === 'topics' && <Topics />}

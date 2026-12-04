@@ -10,12 +10,13 @@ import { animationsEnabled, dailyQuestionGoal, highContrastEnabled, practiceFeed
 import { setSoundMuted, setSoundVolume, soundMuted, soundVolume } from '../lib/sound'
 
 export default function Settings() {
-  const { profile, session, refresh } = useAuth()
+  const { profile, session, stats, refresh } = useAuth()
   const [schools, setSchools] = useState([])
   const [f, setF] = useState(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [rewards,setRewards]=useState(null)
+  const [classModal,setClassModal]=useState(null)
 
   useEffect(() => {
     supabase.from('schools').select('id,name,state').eq('active', true).order('name').then(({ data }) => setSchools(data || []))
@@ -69,14 +70,35 @@ export default function Settings() {
     setF({ ...f, read_aloud: next })
     setReadAloudEnabled(next)
   }
-  async function save(e) {
-    e.preventDefault(); setBusy(true); setMsg('')
+  async function performSave() {
+    setBusy(true); setMsg('')
+    const oldClass=profile.class_level,changingClass=f.class_level!==oldClass
     const { error } = await supabase.rpc('update_my_profile', {
       p_display_name: f.display_name, p_school_id: f.school_id, p_class_level: f.class_level, p_avatar: f.avatar,
     })
-    setMsg(error ? error.message : 'Saved.')
-    if (!error) { const accessoryResult=await supabase.rpc('set_my_avatar_accessory',{p_accessory:f.accessory});if(accessoryResult.error)setMsg(accessoryResult.error.message);else{saveQuizTheme(session.user.id, f.quiz_theme);refresh()} }
+    if(error){
+      if(error.message.includes('INSUFFICIENT_POINTS')){const {data}=await supabase.from('user_stats').select('total_xp').eq('user_id',session.user.id).single();setClassModal({type:'insufficient',balance:data?.total_xp??stats?.total_xp??0})}
+      else setMsg(error.message)
+      setBusy(false);return
+    }
+    const accessoryResult=await supabase.rpc('set_my_avatar_accessory',{p_accessory:f.accessory})
+    if(accessoryResult.error)setMsg(accessoryResult.error.message)
+    else setMsg('Saved.')
+    saveQuizTheme(session.user.id, f.quiz_theme)
+    if(changingClass){
+      const {data}=await supabase.from('user_stats').select('total_xp').eq('user_id',session.user.id).single()
+      setClassModal({type:'success',from:oldClass,to:f.class_level,balance:data?.total_xp??Math.max(0,(stats?.total_xp||0)-500)})
+    }
+    await refresh()
     setBusy(false)
+  }
+  function save(e) {
+    e.preventDefault()
+    if(f.class_level!==profile.class_level){
+      setClassModal({type:'confirm',from:profile.class_level,to:f.class_level,balance:stats?.total_xp||0})
+      return
+    }
+    performSave()
   }
 
   // Keep the student's current school selectable even if the admin has since hidden it
@@ -128,6 +150,7 @@ export default function Settings() {
           <select className="field" value={f.class_level} onChange={set('class_level')}>
             {CLASS_LEVELS.map((c) => <option key={c}>{c}</option>)}
           </select>
+          <small className="class-change-note">Changing class costs 500 XP and may reduce your level. Current balance: {(stats?.total_xp || 0).toLocaleString()} XP.</small>
         </label>
         {msg && <p role="status">{msg}</p>}
         <button className="btn" disabled={busy || !navigator.onLine}>Save changes</button>
@@ -141,6 +164,11 @@ export default function Settings() {
         {['contributor', 'reviewer', 'admin'].includes(profile?.role) && <Link to="/admin" className="btn btn-ghost no-underline">Question bank</Link>}
         <button className="btn btn-ghost" onClick={() => supabase.auth.signOut()}>Log out</button>
       </div>
+      {classModal&&<div className="class-modal-backdrop" role="presentation"><section className="class-change-modal" role="dialog" aria-modal="true" aria-labelledby="class-modal-title">
+        {classModal.type==='confirm'&&<><span className="class-modal-icon warning">500</span><h2 id="class-modal-title">Change class?</h2><p>You are changing from <b>{classModal.from}</b> to <b>{classModal.to}</b>. This costs <b>500 XP</b> and can reduce your level.</p><div className="class-cost-breakdown"><span>Current XP <b>{classModal.balance.toLocaleString()}</b></span><span>After change <b>{Math.max(0,classModal.balance-500).toLocaleString()}</b></span></div><div className="class-modal-actions"><button className="btn btn-ghost" disabled={busy} onClick={()=>setClassModal(null)}>Cancel</button><button className="btn" disabled={busy} onClick={()=>{setClassModal(null);performSave()}}>{busy?'Changing…':'Pay 500 XP and change'}</button></div></>}
+        {classModal.type==='insufficient'&&<><span className="class-modal-icon danger">!</span><h2 id="class-modal-title">Not enough XP</h2><p>A class change costs <b>500 XP</b>. You currently have <b>{classModal.balance.toLocaleString()} XP</b>, so your class was not changed.</p><button className="btn" onClick={()=>setClassModal(null)}>I understand</button></>}
+        {classModal.type==='success'&&<><span className="class-modal-icon success">✓</span><h2 id="class-modal-title">Class changed</h2><p>Your class changed from <b>{classModal.from}</b> to <b>{classModal.to}</b>. <b>500 XP</b> was deducted successfully.</p><div className="class-cost-breakdown"><span>New XP balance <b>{classModal.balance.toLocaleString()}</b></span></div><button className="btn" onClick={()=>setClassModal(null)}>Continue</button></>}
+      </section></div>}
     </>
   )
 }

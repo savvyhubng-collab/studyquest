@@ -12,6 +12,7 @@ import AdventureQuiz from '../components/AdventureQuiz'
 import TopicIntro from '../components/TopicIntro'
 import BookmarkButton from '../components/BookmarkButton'
 import ReadAloudButton from '../components/ReadAloudButton'
+import ReportQuestion from '../components/ReportQuestion'
 import Results from './Results'
 import { playSound } from '../lib/sound'
 
@@ -110,7 +111,7 @@ export default function Quiz() {
       ? <button className="quest-next" disabled={busy || !canContinue} onClick={finish}>{busy ? 'Finishingâ€¦' : 'Finish quest'} <ChevronRight /></button>
       : <button className="quest-next" disabled={!canContinue} onClick={() => move(i + 1)}>Next <ChevronRight /></button>}</>}>
     {q.passage_text && <section className="quiz-passage"><small>{q.passage_group ? 'Passage · ' + q.passage_group : 'Read the passage'}</small><RichText text={q.passage_text} /></section>}
-    <h1 id="current-question" tabIndex="-1" aria-describedby="quiz-progress" className="quest-question"><RichText text={q.body} /></h1><div className="quest-question-tools"><ReadAloudButton question={q} auto={readAloudEnabled()} /><BookmarkButton questionId={q.id} compact /></div><QImage q={q} />
+    <h1 id="current-question" tabIndex="-1" aria-describedby="quiz-progress" className="quest-question"><RichText text={q.body} /></h1><div className="quest-question-tools"><ReadAloudButton question={q} auto={readAloudEnabled()} /><BookmarkButton questionId={q.id} compact /><ReportQuestion questionId={q.id} /></div><QImage q={q} />
     {q.question_type === 'multiple_select' && <p className="multi-instruction">Choose all correct answers, then check your answer.</p>}
     {['matching', 'image_labeling'].includes(q.question_type) ? <div className="matching-question">
       {q.options.map((prompt) => {
