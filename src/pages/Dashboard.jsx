@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Atom, BarChart3, Bell, BookOpen, CalendarCheck2, Calculator, CheckCircle2, ChevronRight, ClipboardCheck, Clock, Compass, FlaskConical, Flame, Globe, GraduationCap, Layers3, PenLine, RefreshCw, Shapes, Star, Timer, Trophy } from 'lucide-react'
+import { ArrowRight, Atom, BarChart3, Bell, BookOpen, CalendarCheck2, Calculator, CheckCircle2, ClipboardCheck, Clock, Compass, FlaskConical, Flame, Globe, GraduationCap, Layers3, PenLine, RefreshCw, Shapes, Star, Timer, Trophy } from 'lucide-react'
 import { levelFor, levelStart, titleFor, useAuth, XP_PER_LEVEL } from '../auth'
 import { supabase } from '../lib/supabase'
 import { cacheGet, cacheSet } from '../lib/offline'
@@ -9,9 +9,6 @@ import { APP_NAME } from '../lib/constants'
 import Avatar from '../components/Avatar'
 import LevelShield from '../components/LevelShield'
 import CountUp from '../components/CountUp'
-
-const heroFiles = import.meta.glob('../assets/hero.*', { eager: true, query: '?url', import: 'default' })
-const heroUrl = Object.values(heroFiles)[0]
 
 const TILES = [
   { bg: '#e3d4fc', fg: '#5a2efc' }, { bg: '#e4fae1', fg: '#0b9652' },
@@ -36,7 +33,6 @@ export default function Dashboard() {
 
   const level = levelFor(xp)
   const inLevel = xp - levelStart(level)
-  const next = d?.next_topic
   const latest = d?.activity?.[0]?.created_at
   const unseen = latest && latest > (cacheGet('seen') || '')
   const top = d?.top || []
@@ -55,12 +51,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <section className="hero">
-        <h1>Welcome back, {profile?.display_name}!</h1>
-        <p>Keep going. You're doing great!</p>
-        <Link className="hero-btn" to={next ? `/quiz/${next.id}` : '/practice'}>Continue Your Quest <ChevronRight size={18} /></Link>
-        {heroUrl ? <img src={heroUrl} alt="" className="hero-img" /> : <Star className="hero-star" />}
-      </section>
+      <h1 className="dashboard-greeting">Welcome back, {profile?.display_name}!</h1>
       {diagnostic?.due&&<section className="diagnostic-callout"><ClipboardCheck size={32}/><div><b>{diagnostic.completed?'Time to check your progress':'Start with a quick diagnostic'}</b><small>{diagnostic.completed?'Reassess your strengths and refresh your recommendations.':'Find your strong subjects and build a Learning Path around the topics that need attention.'}</small></div><Link className="btn no-underline" to="/diagnostic">{diagnostic.completed?'Reassess now':'Start assessment'} <ArrowRight size={17}/></Link></section>}
 
       <section className="stats">
@@ -83,14 +74,36 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <div className="learning-shortcuts">
+      <div className="learning-shortcuts dashboard-daily-plan">
         <Link to="/daily-plan" className="learning-shortcut daily no-underline">
           <span><CalendarCheck2 size={23} /><span><b>Daily Plan</b><small>Complete today's reviews</small></span></span><ArrowRight size={20} />
         </Link>
-        <Link to="/quests" className="learning-shortcut quests no-underline"><span><Trophy size={23}/><span><b>Quests & rewards</b><small>Daily challenges and unlocks</small></span></span><ArrowRight size={20}/></Link>
+      </div>
+
+      <div className="sec">
+        <h2><BookOpen size={22} color="#5a2efc" /> Subjects</h2>
+        <Link to="/practice">View All <ArrowRight size={16} /></Link>
+      </div>
+      {d && d.subjects.length === 0 && <p>No subjects for {profile?.class_level} yet. Check back soon.</p>}
+      <div className="dashboard-subjects">
+        {(d?.subjects || []).slice(0, 3).map((s, n) => {
+          const t = TILES[n % TILES.length], Icon = subjectIcon(s.name)
+          return (
+            <Link key={s.id} to={`/practice?s=${s.id}`} className="dashboard-subject-card" style={{ '--subject-accent': t.fg, '--subject-soft': t.bg }}>
+              <span className="subject-card-icon"><Icon size={25} /></span>
+              <span className="subject-card-copy"><b>{s.name}</b><small>{s.mastery}% mastery</small></span>
+              <span className="subject-card-progress" aria-hidden="true"><i style={{ width: `${s.mastery}%` }} /></span>
+              <span className="subject-card-action">Practise <ArrowRight size={15} /></span>
+            </Link>
+          )
+        })}
+      </div>
+
+      <div className="learning-shortcuts dashboard-tools">
         <Link to="/study-tools" className="learning-shortcut tools no-underline">
           <span><Layers3 size={23} /><span><b>Study Tools</b><small>Notes, saved questions and flashcards</small></span></span><ArrowRight size={20} />
         </Link>
+        <Link to="/quests" className="learning-shortcut quests no-underline"><span><Trophy size={23}/><span><b>Quests & rewards</b><small>Daily challenges and unlocks</small></span></span><ArrowRight size={20}/></Link>
         <Link to="/learning-path" className="learning-shortcut no-underline">
           <span><Compass size={23} /><span><b>My Learning Path</b><small>See what to learn next</small></span></span><ArrowRight size={20} />
         </Link>
@@ -100,25 +113,6 @@ export default function Dashboard() {
         <Link to="/mistakes" className="mistake-shortcut no-underline">
           <span><RefreshCw size={23} /><span><b>Review my mistakes</b><small>Turn difficult questions into strengths</small></span></span><ArrowRight size={20} />
         </Link>
-      </div>
-
-      <div className="sec">
-        <h2><BookOpen size={22} color="#5a2efc" /> Subjects</h2>
-        <Link to="/practice">View All <ArrowRight size={16} /></Link>
-      </div>
-      {d && d.subjects.length === 0 && <p>No subjects for {profile?.class_level} yet. Check back soon.</p>}
-      <div className="tiles">
-        {(d?.subjects || []).map((s, n) => {
-          const t = TILES[n % TILES.length], Icon = subjectIcon(s.name)
-          return (
-            <Link key={s.id} to={`/practice?s=${s.id}`} className="tile" style={{ background: t.bg }}>
-              <Icon size={34} color={t.fg} />
-              <b>{s.name}</b>
-              <small style={{ color: t.fg }}>{s.mastery}% Mastery</small>
-              <span className="go"><ArrowRight size={14} color={t.fg} /></span>
-            </Link>
-          )
-        })}
       </div>
 
       <div className="duo">
