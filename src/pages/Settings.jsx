@@ -23,7 +23,7 @@ export default function Settings() {
   }, [])
   useEffect(()=>{supabase.rpc('my_gamification').then(({data})=>setRewards(data))},[])
   useEffect(() => {
-    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, avatar: profile.avatar || 'a1', accessory: profile.avatar_accessory || 'none', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), feedback: practiceFeedbackEnabled(), daily_goal: dailyQuestionGoal(), sound: !soundMuted(), volume: soundVolume(), text_size: textSize(), high_contrast: highContrastEnabled(), read_aloud: readAloudEnabled() })
+    if (profile) setF({ display_name: profile.display_name, school_id: profile.school_id || '', class_level: profile.class_level, class_category: profile.class_category || 'sciences', avatar: profile.avatar || 'a1', accessory: profile.avatar_accessory || 'none', quiz_theme: getQuizTheme(session?.user?.id).id, animations: animationsEnabled(), feedback: practiceFeedbackEnabled(), daily_goal: dailyQuestionGoal(), sound: !soundMuted(), volume: soundVolume(), text_size: textSize(), high_contrast: highContrastEnabled(), read_aloud: readAloudEnabled() })
   }, [profile, session?.user?.id])
 
   if (!f) return <p>LoadingÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</p>
@@ -81,6 +81,8 @@ export default function Settings() {
       else setMsg(error.message)
       setBusy(false);return
     }
+    const categoryResult=await supabase.rpc('set_my_class_category',{p_category:f.class_level.startsWith('SS')?f.class_category:null})
+    if(categoryResult.error){setMsg(categoryResult.error.message);setBusy(false);return}
     const accessoryResult=await supabase.rpc('set_my_avatar_accessory',{p_accessory:f.accessory})
     if(accessoryResult.error)setMsg(accessoryResult.error.message)
     else setMsg('Saved.')
@@ -152,6 +154,7 @@ export default function Settings() {
           </select>
           <small className="class-change-note">Changing class costs 500 XP and may reduce your level. Current balance: {(stats?.total_xp || 0).toLocaleString()} XP.</small>
         </label>
+        {f.class_level.startsWith('SS') && <label><b>Class category</b><select className="field" value={f.class_category} onChange={set('class_category')}><option value="sciences">Sciences</option><option value="arts">Arts</option><option value="commercial">Commercial</option></select><small>Uncategorised subjects will still be available to every student.</small></label>}
         {msg && <p role="status">{msg}</p>}
         <button className="btn" disabled={busy || !navigator.onLine}>Save changes</button>
       </form>

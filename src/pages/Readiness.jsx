@@ -3,6 +3,7 @@ import { ArrowRight, BarChart3, BookOpen, CheckCircle2, ClipboardCheck, Target, 
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import CountUp from '../components/CountUp'
+import { useAuth } from '../auth'
 
 const band = (score) => score >= 80 ? ['Exam ready', 'ready'] : score >= 60 ? ['Getting close', 'close'] : score > 0 ? ['Building', 'building'] : ['Not started', 'new']
 const advice = (s) => !s.answered ? 'Start with one topic quiz to establish your baseline.'
@@ -12,16 +13,14 @@ const advice = (s) => !s.answered ? 'Start with one topic quiz to establish your
   : 'Keep your skills fresh with spaced reviews and regular mock exams.'
 
 export default function Readiness() {
+  const {profile}=useAuth()
   const [subjects, setSubjects] = useState(null)
   const [error, setError] = useState('')
   const [diagnostic,setDiagnostic]=useState(null)
   useEffect(() => {
-    supabase.rpc('my_exam_readiness_with_diagnostics').then(({ data, error: loadError }) => {
-      if (loadError) setError(loadError.message)
-      setSubjects(data || [])
-    })
+    Promise.all([supabase.rpc('my_exam_readiness_with_diagnostics'),supabase.from('subjects').select('id,category')]).then(([report,catalog])=>{if(report.error)setError(report.error.message);const allowed=new Set((catalog.data||[]).filter((s)=>!profile?.class_level?.startsWith('SS')||!s.category||s.category===profile.class_category).map((s)=>s.id));setSubjects((report.data||[]).filter((s)=>allowed.has(s.subject_id)))})
     supabase.rpc('my_diagnostic_status').then(({data})=>setDiagnostic(data))
-  }, [])
+  }, [profile?.class_level,profile?.class_category])
   const overall = useMemo(() => subjects?.length ? Math.round(subjects.reduce((n, s) => n + s.readiness, 0) / subjects.length) : 0, [subjects])
 
   return <>

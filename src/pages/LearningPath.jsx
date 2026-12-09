@@ -2,21 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, BookOpen, CheckCircle2, Compass, Target } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../auth'
 
 const statusFor = (mastery, attempts) => mastery >= 80 ? 'Mastered' : attempts > 0 ? 'Developing' : 'Not started'
 
 export default function LearningPath() {
+  const {profile}=useAuth()
   const [topics, setTopics] = useState(null)
   const [error, setError] = useState('')
   const [diagnostic,setDiagnostic]=useState([])
 
   useEffect(() => {
-    supabase.rpc('my_learning_path').then(({ data, error: loadError }) => {
-      if (loadError) setError(loadError.message)
-      setTopics(data || [])
-    })
+    Promise.all([supabase.rpc('my_learning_path'),supabase.from('subjects').select('id,category')]).then(([path,catalog])=>{if(path.error)setError(path.error.message);const allowed=new Set((catalog.data||[]).filter((s)=>!profile?.class_level?.startsWith('SS')||!s.category||s.category===profile.class_category).map((s)=>s.id));setTopics((path.data||[]).filter((t)=>allowed.has(t.subject_id)))})
     supabase.rpc('my_diagnostic_status').then(({data})=>setDiagnostic(data?.results||[]))
-  }, [])
+  }, [profile?.class_level,profile?.class_category])
 
   const recommended = useMemo(() => {
     if (!topics?.length) return null

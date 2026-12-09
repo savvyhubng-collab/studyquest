@@ -21,6 +21,7 @@ export default function Dashboard() {
   const { profile, stats } = useAuth()
   const [d, setD] = useState(() => cacheGet('dash'))
   const [diagnostic,setDiagnostic]=useState(null)
+  const [allowedSubjects,setAllowedSubjects]=useState(null)
   const xp = stats?.total_xp ?? 0
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export default function Dashboard() {
     })
   }, [xp])
   useEffect(()=>{ if(navigator.onLine)supabase.rpc('my_diagnostic_status').then(({data})=>setDiagnostic(data)) },[])
+  useEffect(()=>{if(!profile?.class_level?.startsWith('SS')){setAllowedSubjects(null);return}supabase.from('subjects').select('id,category').then(({data})=>setAllowedSubjects(new Set((data||[]).filter((s)=>!s.category||s.category===profile.class_category).map((s)=>s.id))))},[profile?.class_level,profile?.class_category])
 
   const level = levelFor(xp)
   const inLevel = xp - levelStart(level)
@@ -37,6 +39,7 @@ export default function Dashboard() {
   const unseen = latest && latest > (cacheGet('seen') || '')
   const top = d?.top || []
   const hasMe = top.some((r) => r.is_me)
+  const visibleSubjects=(d?.subjects||[]).filter((s)=>!allowedSubjects||allowedSubjects.has(s.id))
 
   return (
     <>
@@ -84,9 +87,9 @@ export default function Dashboard() {
         <h2><BookOpen size={22} color="#5a2efc" /> Subjects</h2>
         <Link to="/practice">View All <ArrowRight size={16} /></Link>
       </div>
-      {d && d.subjects.length === 0 && <p>No subjects for {profile?.class_level} yet. Check back soon.</p>}
+      {d && visibleSubjects.length === 0 && <p>No subjects for {profile?.class_level} yet. Check back soon.</p>}
       <div className="dashboard-subjects">
-        {(d?.subjects || []).slice(0, 3).map((s, n) => {
+        {visibleSubjects.slice(0, 3).map((s, n) => {
           const t = TILES[n % TILES.length], Icon = subjectIcon(s.name)
           return (
             <Link key={s.id} to={`/practice?s=${s.id}`} className="dashboard-subject-card" style={{ '--subject-accent': t.fg, '--subject-soft': t.bg }}>

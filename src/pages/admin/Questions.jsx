@@ -8,6 +8,7 @@ import QImage from '../../components/QImage'
 const ids = ['a', 'b', 'c', 'd']
 const blank = { topic_id: '', question_type: 'single', body: '', opts: ['', '', '', ''], matches: ['', '', '', ''], passage_text: '', passage_group: '', correct: 'a', accepted: '', tolerance: '0', explanation: '', image_url: '', image_alt: '' }
 const STATUS = { draft: 'Draft', pending: 'In review', published: 'Published', archived: 'Archived' }
+const PAGE_SIZE = 20
 
 export default function Questions({ onChange, search = '' }) {
   const { session, profile } = useAuth()
@@ -17,6 +18,13 @@ export default function Questions({ onChange, search = '' }) {
   const [topics, setTopics] = useState([])
   const [list, setList] = useState([])
   const [filter, setFilter] = useState('all')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [levelFilter, setLevelFilter] = useState('all')
+  const [subjectFilter, setSubjectFilter] = useState('all')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [loadingList, setLoadingList] = useState(false)
   const [mine, setMine] = useState(!canReview)
   const [q, setQ] = useState(blank)
   const [editing, setEditing] = useState(null)
@@ -29,18 +37,24 @@ export default function Questions({ onChange, search = '' }) {
   const [showImages, setShowImages] = useState(false)
 
   const load = () => {
-    let r = supabase.from('questions').select('id,body,question_type,status,review_note,created_by,performance_difficulty,performance_attempts,performance_accuracy,topics(title,class_level)')
-      .order('created_at', { ascending: false }).limit(50)
+    setLoadingList(true)
+    let r = supabase.from('questions').select('id,body,question_type,status,review_note,created_by,performance_difficulty,performance_attempts,performance_accuracy,topics(title,class_level,subject_id,subjects(name,category))', { count: 'exact' })
+      .order('created_at', { ascending: false }).range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
     if (mine) r = r.eq('created_by', uid)
     if (filter !== 'all') r = r.eq('status', filter)
+    if (typeFilter !== 'all') r = r.eq('question_type', typeFilter)
     if (search.trim()) r = r.ilike('body', `%${search.trim()}%`)
-    r.then(({ data }) => setList(data || []))
+    const matchingTopics = topics.filter((t) => (levelFilter === 'all' || t.class_level === levelFilter) && (subjectFilter === 'all' || t.subject_id === subjectFilter) && (categoryFilter === 'all' || (categoryFilter === 'uncategorised' ? !t.subjects?.category : t.subjects?.category === categoryFilter))).map((t) => t.id)
+    if ((levelFilter !== 'all' || subjectFilter !== 'all' || categoryFilter !== 'all') && matchingTopics.length) r = r.in('topic_id', matchingTopics)
+    else if ((levelFilter !== 'all' || subjectFilter !== 'all' || categoryFilter !== 'all') && !matchingTopics.length) { setList([]);setTotal(0);setLoadingList(false);return }
+    r.then(({ data, count, error }) => { if (error) setErr(error.message);setList(data || []);setTotal(count || 0);setLoadingList(false) })
   }
   useEffect(() => {
-    supabase.from('topics').select('id,title,class_level,subjects(name)').order('title').then(({ data }) => setTopics(data || []))
+    supabase.from('topics').select('id,title,class_level,subject_id,subjects(name,category)').order('title').then(({ data }) => setTopics(data || []))
     supabase.from('question_images').select('id,url,alt_text,file_name').order('created_at', { ascending: false }).limit(60).then(({ data }) => setImages(data || []))
   }, [])
-  useEffect(load, [mine, filter, search])
+  useEffect(() => { setPage(1) }, [mine, filter, typeFilter, levelFilter, subjectFilter, categoryFilter, search])
+  useEffect(load, [mine, filter, typeFilter, levelFilter, subjectFilter, categoryFilter, search, page, topics])
 
   async function edit(x) {
     const [{ data: full }, { data: ans }] = await Promise.all([
@@ -237,14 +251,22 @@ export default function Questions({ onChange, search = '' }) {
         {myDrafts.length > 0 && <button className="btn btn-ghost" onClick={() => submit(myDrafts)}>Send all {myDrafts.length} drafts for review</button>}
       </div>
 
+      <div className="question-list-filters mt-3" aria-label="Question filters">
+        <select className="field" value={typeFilter} onChange={(e)=>setTypeFilter(e.target.value)} aria-label="Question type filter"><option value="all">All question types</option><option value="single">Single answer</option><option value="true_false">True or false</option><option value="multiple_select">Multiple select</option><option value="fill_blank">Fill in the blank</option><option value="numeric">Numeric</option><option value="matching">Matching</option><option value="ordering">Ordering</option><option value="image_labeling">Image labelling</option></select>
+        <select className="field" value={levelFilter} onChange={(e)=>setLevelFilter(e.target.value)} aria-label="Class filter"><option value="all">All classes</option>{['JSS1','JSS2','JSS3','SS1','SS2','SS3'].map((level)=><option key={level}>{level}</option>)}</select>
+        <select className="field" value={subjectFilter} onChange={(e)=>setSubjectFilter(e.target.value)} aria-label="Subject filter"><option value="all">All subjects</option>{[...new Map(topics.map((t)=>[t.subject_id,t.subjects?.name])).entries()].sort((a,b)=>(a[1]||'').localeCompare(b[1]||'')).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+        <select className="field" value={categoryFilter} onChange={(e)=>setCategoryFilter(e.target.value)} aria-label="Category filter"><option value="all">All categories</option><option value="sciences">Sciences</option><option value="arts">Arts</option><option value="commercial">Commercial</option><option value="uncategorised">Uncategorised</option></select>
+      </div>
+
       <div className="mt-3 grid gap-2">
-        {list.length === 0 && <p>No questions here yet.</p>}
+        {loadingList && <p role="status">Loading questions…</p>}
+        {!loadingList && list.length === 0 && <p>No questions match these filters.</p>}
         {list.map((x) => {
           const own = x.created_by === uid
           return (
             <div key={x.id} className="card">
               <div className="flex items-start justify-between gap-2">
-                <span>{x.body}<br /><small>{x.topics?.class_level}, {x.topics?.title}</small></span>
+                <span>{x.body}<br /><small>{x.topics?.subjects?.name} · {x.topics?.class_level}, {x.topics?.title}{x.topics?.subjects?.category ? ` · ${x.topics.subjects.category}` : ' · all categories'}</small></span>
                 <span className="chip">{STATUS[x.status]}</span>
               </div>
               {x.status === 'draft' && x.review_note && (
@@ -264,6 +286,7 @@ export default function Questions({ onChange, search = '' }) {
           )
         })}
       </div>
+      {total > 0 && <nav className="question-pagination" aria-label="Question pages"><span>Showing {(page-1)*PAGE_SIZE+1}–{Math.min(page*PAGE_SIZE,total)} of {total.toLocaleString()}</span><div><button className="tab" disabled={page===1||loadingList} onClick={()=>setPage((p)=>p-1)}>Previous</button><b>Page {page} of {Math.max(1,Math.ceil(total/PAGE_SIZE))}</b><button className="tab" disabled={page>=Math.ceil(total/PAGE_SIZE)||loadingList} onClick={()=>setPage((p)=>p+1)}>Next</button></div></nav>}
       {history && <div className="quality-history card mt-3"><div className="flex justify-between gap-2"><h3>Version history</h3><button className="tab" onClick={() => setHistory(null)}>Close</button></div><p>{history.question.body}</p>{history.rows.map((row) => <details key={row.version}><summary>Version {row.version} · {row.kind} · {new Date(row.changed_at).toLocaleString()}</summary><pre>{JSON.stringify(row.snapshot, null, 2)}</pre></details>)}</div>}
     </>
   )

@@ -12,7 +12,7 @@ export default function Home() {
   const [saving, setSaving] = useState('')
 
   useEffect(() => {
-    supabase.from('subjects').select('id,name,topics(id,title,term,class_level,sort_order)').order('name')
+    supabase.from('subjects').select('id,name,category,topics(id,title,term,class_level,sort_order)').order('name')
       .then(({ data, error }) => {
         if (data && !error) { setSubjects(data); cacheSet('subjects', data) }
         else setSubjects(cacheGet('subjects') || [])
@@ -20,6 +20,7 @@ export default function Home() {
   }, [])
 
   const shown = subjects
+    .filter((s) => !level.startsWith('SS') || !s.category || s.category === profile?.class_category)
     .map((s) => ({
       ...s,
       topics: s.topics.filter((t) => t.class_level === level)

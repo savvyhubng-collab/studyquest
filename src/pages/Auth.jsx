@@ -9,7 +9,7 @@ export default function Auth() {
   const [mode, setMode] = useState('login')
   const [byUsername, setByUsername] = useState(true)
   const [schools, setSchools] = useState([])
-  const [f, setF] = useState({ login: '', username: '', email: '', password: '', display_name: '', school_id: '', class_level: 'SS1', avatar: 'a1' })
+  const [f, setF] = useState({ login: '', username: '', email: '', password: '', display_name: '', school_id: '', class_level: 'SS1', class_category: 'sciences', avatar: 'a1' })
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -33,7 +33,7 @@ export default function Auth() {
       ? await supabase.auth.signInWithPassword({ email, password: f.password })
       : await supabase.auth.signUp({
           email, password: f.password,
-          options: { data: { display_name: f.display_name, school_id: f.school_id, class_level: f.class_level, avatar: f.avatar } },
+          options: { data: { display_name: f.display_name, school_id: f.school_id, class_level: f.class_level, class_category: f.class_level.startsWith('SS') ? f.class_category : null, avatar: f.avatar } },
         })
     if (error) setErr(/already registered/i.test(error.message) && byUsername ? 'That username is taken. Try another.' : error.message)
     else if (mode === 'signup' && !byUsername) setNote('Account created. If you get a confirmation email, open it, then log in.')
@@ -71,6 +71,7 @@ export default function Auth() {
           <select className="field" value={f.class_level} onChange={set('class_level')}>
             {CLASS_LEVELS.map((c) => <option key={c}>{c}</option>)}
           </select>
+          {f.class_level.startsWith('SS') && <label><b>Class category</b><select className="field" value={f.class_category} onChange={set('class_category')}><option value="sciences">Sciences</option><option value="arts">Arts</option><option value="commercial">Commercial</option></select></label>}
           <fieldset className="avatar-picker">
             <legend>Choose your avatar</legend>
             <div className="avatar-options">
